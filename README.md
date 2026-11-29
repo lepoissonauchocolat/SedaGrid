@@ -116,6 +116,37 @@ To stop containers while preserving PostgreSQL data, `./models`, and `./storage`
 docker compose down
 ```
 
+## Standalone Native Binaries (Linux & Windows Releases)
+
+Pre-built standalone binaries for Linux (`sedagrid-<version>-linux-x86_64.tar.gz`) and Windows (`sedagrid-<version>-windows-x86_64.zip`) are built automatically via GitHub Actions on every version tag (`v*.*.*`) and published to **GitHub Releases** alongside `SHA256SUMS.txt`.
+
+Each release archive bundles the FastAPI backend, Alembic migrations, audio processing stack, and compiled React frontend into a self-contained directory. Extract the archive and run `./sedagrid` (Linux) or `sedagrid.exe` (Windows) to migrate the local SQLite database and open the app at `http://127.0.0.1:8000`.
+
+Useful launcher flags:
+
+```bash
+./sedagrid --host 127.0.0.1 --port 8000
+./sedagrid --no-browser
+./sedagrid --check
+```
+
+### Building a Release Binary Locally
+
+```bash
+cd frontend && npm run build && cd ..
+backend/.venv/bin/pip install -e "backend[packaging]"
+backend/.venv/bin/python scripts/build_release_binary.py --version v0.1.0
+```
+
+### Publishing a GitHub Release
+
+Push a semantic version tag (or trigger the **Release Native Binaries** workflow manually in GitHub Actions):
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
 ## Verification Commands
 
 ```bash

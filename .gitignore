@@ -11,6 +11,9 @@ htmlcov/
 *.egg-info/
 backend/dist/
 backend/build/
+dist/
+build/
+*.spec
 
 node_modules/
 frontend/dist/

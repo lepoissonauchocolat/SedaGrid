@@ -24,6 +24,9 @@ dependencies = [
 postgres = [
     "psycopg[binary]>=3.2.0",
 ]
+packaging = [
+    "pyinstaller>=6.11.0",
+]
 dev = [
     "httpx2>=0.1.0",
     "mypy>=1.14.0",
