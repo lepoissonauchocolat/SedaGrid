@@ -1,13 +1,22 @@
 import { useEffect, useState } from "react";
 import { Activity, AlertCircle, AudioWaveform, Cpu, X } from "lucide-react";
 
+import { AnnotationWorkspace } from "./components/editor/AnnotationWorkspace";
 import { CreateProjectModal } from "./components/project/CreateProjectModal";
 import { ProjectDetailView } from "./components/project/ProjectDetailView";
 import { ProjectListSidebar } from "./components/project/ProjectListSidebar";
 import { useProjectWorkspaceStore } from "./stores/projectStore";
 
+interface ActiveEditorTarget {
+  vocalRecordingId: number;
+  audioSegmentId: number;
+}
+
 export function App() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [activeEditorTarget, setActiveEditorTarget] = useState<ActiveEditorTarget | null>(
+    null,
+  );
 
   const projects = useProjectWorkspaceStore((state) => state.projects);
   const selectedProjectId = useProjectWorkspaceStore((state) => state.selectedProjectId);
@@ -69,6 +78,9 @@ export function App() {
   );
   const runAlignmentForRecording = useProjectWorkspaceStore(
     (state) => state.runAlignmentForRecording,
+  );
+  const syncSavedSegmentAnnotations = useProjectWorkspaceStore(
+    (state) => state.syncSavedSegmentAnnotations,
   );
   const clearErrorMessage = useProjectWorkspaceStore((state) => state.clearErrorMessage);
 
@@ -133,45 +145,65 @@ export function App() {
         </div>
       )}
 
-      <div className="flex flex-1 flex-col overflow-hidden lg:flex-row">
-        <ProjectListSidebar
-          projects={projects}
-          selectedProjectId={selectedProjectId}
-          isLoadingProjects={isLoadingProjects}
-          onSelectProject={(projectId) => void selectProject(projectId)}
-          onOpenCreateModal={() => setIsCreateModalOpen(true)}
-          onRefreshProjects={() => void loadWorkspace()}
+      {activeEditorTarget !== null ? (
+        <AnnotationWorkspace
+          audioSegmentId={activeEditorTarget.audioSegmentId}
+          siblingSegments={segmentsByRecordingId[activeEditorTarget.vocalRecordingId] ?? []}
+          onCloseWorkspace={() => setActiveEditorTarget(null)}
+          onSelectSiblingSegment={(nextSegmentId) =>
+            setActiveEditorTarget({
+              vocalRecordingId: activeEditorTarget.vocalRecordingId,
+              audioSegmentId: nextSegmentId,
+            })
+          }
+          onAnnotationsPersisted={(annotations) =>
+            syncSavedSegmentAnnotations(activeEditorTarget.vocalRecordingId, annotations)
+          }
         />
+      ) : (
+        <div className="flex flex-1 flex-col overflow-hidden lg:flex-row">
+          <ProjectListSidebar
+            projects={projects}
+            selectedProjectId={selectedProjectId}
+            isLoadingProjects={isLoadingProjects}
+            onSelectProject={(projectId) => void selectProject(projectId)}
+            onOpenCreateModal={() => setIsCreateModalOpen(true)}
+            onRefreshProjects={() => void loadWorkspace()}
+          />
 
-        <ProjectDetailView
-          projectDetail={selectedProjectDetail}
-          segmentsByRecordingId={segmentsByRecordingId}
-          annotationsBySegmentId={annotationsBySegmentId}
-          outOfVocabularyWordsByRecordingId={outOfVocabularyWordsByRecordingId}
-          g2pBackendByRecordingId={g2pBackendByRecordingId}
-          segmentingRecordingIds={segmentingRecordingIds}
-          aligningRecordingIds={aligningRecordingIds}
-          aligningSegmentIds={aligningSegmentIds}
-          updatingSegmentIds={updatingSegmentIds}
-          targetSampleRateHertz={targetSampleRateHertz}
-          isLoadingProjectDetail={isLoadingProjectDetail}
-          isSubmittingProject={isSubmittingProject}
-          isUploadingRecording={isUploadingRecording}
-          onOpenCreateModal={() => setIsCreateModalOpen(true)}
-          onUpdateProject={updateSelectedProject}
-          onDeleteProject={removeProject}
-          onUploadRecording={uploadRecordingToSelectedProject}
-          onUpdateRecording={updateRecordingInSelectedProject}
-          onDeleteRecording={removeRecordingFromSelectedProject}
-          onLoadSegments={loadSegmentsForRecording}
-          onRunSegmentation={runSegmentationForRecording}
-          onUpdateSegment={updateSegmentDetails}
-          onRecomputeSegmentG2P={recomputeTurkishG2PForSegment}
-          onLoadSegmentAnnotations={loadAnnotationsForSegment}
-          onAlignSegment={runAlignmentForSegment}
-          onAlignRecording={runAlignmentForRecording}
-        />
-      </div>
+          <ProjectDetailView
+            projectDetail={selectedProjectDetail}
+            segmentsByRecordingId={segmentsByRecordingId}
+            annotationsBySegmentId={annotationsBySegmentId}
+            outOfVocabularyWordsByRecordingId={outOfVocabularyWordsByRecordingId}
+            g2pBackendByRecordingId={g2pBackendByRecordingId}
+            segmentingRecordingIds={segmentingRecordingIds}
+            aligningRecordingIds={aligningRecordingIds}
+            aligningSegmentIds={aligningSegmentIds}
+            updatingSegmentIds={updatingSegmentIds}
+            targetSampleRateHertz={targetSampleRateHertz}
+            isLoadingProjectDetail={isLoadingProjectDetail}
+            isSubmittingProject={isSubmittingProject}
+            isUploadingRecording={isUploadingRecording}
+            onOpenCreateModal={() => setIsCreateModalOpen(true)}
+            onUpdateProject={updateSelectedProject}
+            onDeleteProject={removeProject}
+            onUploadRecording={uploadRecordingToSelectedProject}
+            onUpdateRecording={updateRecordingInSelectedProject}
+            onDeleteRecording={removeRecordingFromSelectedProject}
+            onLoadSegments={loadSegmentsForRecording}
+            onRunSegmentation={runSegmentationForRecording}
+            onUpdateSegment={updateSegmentDetails}
+            onRecomputeSegmentG2P={recomputeTurkishG2PForSegment}
+            onLoadSegmentAnnotations={loadAnnotationsForSegment}
+            onAlignSegment={runAlignmentForSegment}
+            onAlignRecording={runAlignmentForRecording}
+            onOpenSegmentEditor={(vocalRecordingId, audioSegmentId) =>
+              setActiveEditorTarget({ vocalRecordingId, audioSegmentId })
+            }
+          />
+        </div>
+      )}
 
       <CreateProjectModal
         isOpen={isCreateModalOpen}

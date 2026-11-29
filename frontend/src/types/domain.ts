@@ -195,3 +195,45 @@ export interface RecordingAlignmentResult {
   device_used: string;
   results: SegmentAlignmentResult[];
 }
+
+export type SpectrogramColorMap = "praat_grayscale" | "magma";
+
+export type AnnotationTierKind = "word" | "phoneme";
+
+export interface SpectrogramRenderParameters {
+  fftWindowSize: number;
+  hopLengthSamples: number;
+  dynamicRangeDecibels: number;
+  maximumFrequencyHertz: number;
+  colorMap: SpectrogramColorMap;
+}
+
+export interface WordAnnotationDraft {
+  clientId: string;
+  word_text: string;
+  start_seconds: number;
+  end_seconds: number;
+}
+
+export interface PhonemeAnnotationDraft {
+  clientId: string;
+  phoneme_label: string;
+  start_seconds: number;
+  end_seconds: number;
+  phoneme_duration_seconds: number;
+}
+
+export interface SaveSegmentAnnotationsPayload {
+  word_annotations: Array<{
+    word_text: string;
+    start_seconds: number;
+    end_seconds: number;
+  }>;
+  phoneme_annotations: Array<{
+    phoneme_label: string;
+    start_seconds: number;
+    end_seconds: number;
+  }>;
+  alignment_status?: AlignmentStatus;
+  requires_manual_review?: boolean;
+}

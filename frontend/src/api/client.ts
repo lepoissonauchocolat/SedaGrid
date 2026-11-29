@@ -1,4 +1,4 @@
-import type { AudioVariant } from "../types/domain";
+import type { AudioVariant, SpectrogramRenderParameters } from "../types/domain";
 
 interface FastApiErrorBody {
   detail?: string | Array<{ msg?: string }>;
@@ -64,4 +64,18 @@ export function buildRecordingAudioUrl(
 
 export function buildAudioSegmentStreamUrl(audioSegmentId: number): string {
   return `/api/segments/${audioSegmentId}/audio`;
+}
+
+export function buildSegmentSpectrogramUrl(
+  audioSegmentId: number,
+  parameters: SpectrogramRenderParameters,
+): string {
+  const searchParameters = new URLSearchParams({
+    fft_window_size: String(parameters.fftWindowSize),
+    hop_length_samples: String(parameters.hopLengthSamples),
+    dynamic_range_decibels: String(parameters.dynamicRangeDecibels),
+    maximum_frequency_hertz: String(parameters.maximumFrequencyHertz),
+    color_map: parameters.colorMap,
+  });
+  return `/api/segments/${audioSegmentId}/spectrogram?${searchParameters.toString()}`;
 }

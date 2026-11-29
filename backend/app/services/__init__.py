@@ -28,6 +28,12 @@ from app.services.segmentation_service import (
     TimedWordBoundary,
     WordAlignmentStrategy,
 )
+from app.services.spectrogram_service import (
+    SpectrogramColorMap,
+    SpectrogramGenerationError,
+    SpectrogramRenderArtifact,
+    SpectrogramService,
+)
 from app.services.turkish_g2p_service import (
     G2PConversionResult,
     G2PWordPronunciation,
@@ -62,6 +68,10 @@ __all__ = [
     "SegmentationError",
     "SegmentationService",
     "SofaSubprocessAlignmentBackend",
+    "SpectrogramColorMap",
+    "SpectrogramGenerationError",
+    "SpectrogramRenderArtifact",
+    "SpectrogramService",
     "TimedWordBoundary",
     "TurkishG2PBackend",
     "TurkishG2PError",

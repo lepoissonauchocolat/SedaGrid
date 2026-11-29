@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import {
   AlertTriangle,
+  AudioWaveform,
   Check,
   ChevronDown,
   ChevronUp,
@@ -39,6 +40,7 @@ interface AudioSegmentListProps {
     audioSegmentId: number,
     recomputeG2P?: boolean,
   ) => Promise<boolean>;
+  onOpenEditor: (vocalRecordingId: number, audioSegmentId: number) => void;
 }
 
 interface AudioSegmentRowProps {
@@ -62,6 +64,7 @@ interface AudioSegmentRowProps {
     audioSegmentId: number,
     recomputeG2P?: boolean,
   ) => Promise<boolean>;
+  onOpenEditor: (vocalRecordingId: number, audioSegmentId: number) => void;
 }
 
 function AudioSegmentRow({
@@ -74,6 +77,7 @@ function AudioSegmentRow({
   onRecomputeSegmentG2P,
   onLoadSegmentAnnotations,
   onAlignSegment,
+  onOpenEditor,
 }: AudioSegmentRowProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isAnnotationsExpanded, setIsAnnotationsExpanded] = useState(false);
@@ -175,6 +179,14 @@ function AudioSegmentRow({
           >
             <Cpu className={`h-3 w-3 ${isAligning ? "animate-pulse" : ""}`} />
             {isAligning ? "Aligning..." : isSegmentAligned ? "Re-align SOFA" : "Align SOFA"}
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenEditor(vocalRecordingId, audioSegment.id)}
+            className="inline-flex items-center gap-1 rounded-md bg-emerald-500/90 px-2.5 py-1 text-[11px] font-semibold text-slate-950 transition hover:bg-emerald-400"
+          >
+            <AudioWaveform className="h-3 w-3" />
+            Open Editor
           </button>
           {!isEditing && (
             <button
@@ -363,6 +375,7 @@ export function AudioSegmentList({
   onRecomputeSegmentG2P,
   onLoadSegmentAnnotations,
   onAlignSegment,
+  onOpenEditor,
 }: AudioSegmentListProps) {
   if (segments.length === 0) {
     return null;
@@ -382,6 +395,7 @@ export function AudioSegmentList({
           onRecomputeSegmentG2P={onRecomputeSegmentG2P}
           onLoadSegmentAnnotations={onLoadSegmentAnnotations}
           onAlignSegment={onAlignSegment}
+          onOpenEditor={onOpenEditor}
         />
       ))}
     </div>

@@ -59,6 +59,7 @@ interface ProjectDetailViewProps {
     recomputeG2P?: boolean,
   ) => Promise<boolean>;
   onAlignRecording: (vocalRecordingId: number) => Promise<boolean>;
+  onOpenSegmentEditor: (vocalRecordingId: number, audioSegmentId: number) => void;
 }
 
 export function ProjectDetailView({
@@ -88,6 +89,7 @@ export function ProjectDetailView({
   onLoadSegmentAnnotations,
   onAlignSegment,
   onAlignRecording,
+  onOpenSegmentEditor,
 }: ProjectDetailViewProps) {
   const [isEditingMetadata, setIsEditingMetadata] = useState(false);
   const [isConfirmingProjectDelete, setIsConfirmingProjectDelete] = useState(false);
@@ -317,6 +319,7 @@ export function ProjectDetailView({
                   onLoadSegmentAnnotations={onLoadSegmentAnnotations}
                   onAlignSegment={onAlignSegment}
                   onAlignRecording={onAlignRecording}
+                  onOpenSegmentEditor={onOpenSegmentEditor}
                 />
               ))}
             </div>

@@ -87,6 +87,10 @@ interface ProjectWorkspaceState {
     recomputeG2P?: boolean,
   ) => Promise<boolean>;
   runAlignmentForRecording: (vocalRecordingId: number) => Promise<boolean>;
+  syncSavedSegmentAnnotations: (
+    vocalRecordingId: number,
+    annotations: SegmentAnnotations,
+  ) => void;
   clearErrorMessage: () => void;
 }
 
@@ -602,6 +606,27 @@ export const useProjectWorkspaceStore = create<ProjectWorkspaceState>((set, get)
       }));
       return false;
     }
+  },
+
+  syncSavedSegmentAnnotations: (
+    vocalRecordingId: number,
+    annotations: SegmentAnnotations,
+  ) => {
+    set((previousState) => {
+      const existingSegments = previousState.segmentsByRecordingId[vocalRecordingId] ?? [];
+      return {
+        segmentsByRecordingId: {
+          ...previousState.segmentsByRecordingId,
+          [vocalRecordingId]: existingSegments.map((segment) =>
+            segment.id === annotations.segment.id ? annotations.segment : segment,
+          ),
+        },
+        annotationsBySegmentId: {
+          ...previousState.annotationsBySegmentId,
+          [annotations.segment.id]: annotations,
+        },
+      };
+    });
   },
 
   clearErrorMessage: () => {

@@ -68,6 +68,7 @@ interface VocalRecordingCardProps {
     recomputeG2P?: boolean,
   ) => Promise<boolean>;
   onAlignRecording: (vocalRecordingId: number) => Promise<boolean>;
+  onOpenSegmentEditor: (vocalRecordingId: number, audioSegmentId: number) => void;
 }
 
 export function VocalRecordingCard({
@@ -90,6 +91,7 @@ export function VocalRecordingCard({
   onLoadSegmentAnnotations,
   onAlignSegment,
   onAlignRecording,
+  onOpenSegmentEditor,
 }: VocalRecordingCardProps) {
   const [selectedAudioVariant, setSelectedAudioVariant] = useState<AudioVariant>("normalized");
   const [isLyricsExpanded, setIsLyricsExpanded] = useState(false);
@@ -394,6 +396,7 @@ export function VocalRecordingCard({
                 onRecomputeSegmentG2P={onRecomputeSegmentG2P}
                 onLoadSegmentAnnotations={onLoadSegmentAnnotations}
                 onAlignSegment={onAlignSegment}
+                onOpenEditor={onOpenSegmentEditor}
               />
             )}
           </div>

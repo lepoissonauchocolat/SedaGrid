@@ -7,6 +7,7 @@ import type {
   ProjectDetail,
   ProjectSummary,
   RecordingAlignmentResult,
+  SaveSegmentAnnotationsPayload,
   SegmentAlignmentResult,
   SegmentAnnotations,
   SegmentG2PResult,
@@ -156,6 +157,22 @@ export function fetchSegmentAnnotations(
 ): Promise<SegmentAnnotations> {
   return requestJson<SegmentAnnotations>(
     `/api/segments/${audioSegmentId}/annotations`,
+  );
+}
+
+export function saveSegmentAnnotations(
+  audioSegmentId: number,
+  payload: SaveSegmentAnnotationsPayload,
+): Promise<SegmentAnnotations> {
+  return requestJson<SegmentAnnotations>(
+    `/api/segments/${audioSegmentId}/annotations`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
   );
 }
 

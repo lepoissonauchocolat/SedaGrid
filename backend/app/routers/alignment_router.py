@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -19,18 +19,29 @@ from app.schemas.alignment_schemas import (
     AlignmentConfigurationResponse,
     AlignSegmentRequest,
     RecordingAlignmentResponse,
+    SaveSegmentAnnotationsRequest,
     SegmentAlignmentResponse,
     SegmentAnnotationsResponse,
+    SpectrogramMetadataResponse,
 )
 from app.schemas.project_schemas import (
     AudioSegmentSummaryResponse,
     PhonemeAnnotationResponse,
     WordAnnotationResponse,
 )
-from app.services.audio_processing_service import AudioProcessingError
+from app.services.audio_processing_service import (
+    AudioProcessingError,
+    AudioProcessingService,
+)
 from app.services.forced_alignment_service import (
+    MINIMUM_INTERVAL_DURATION_SECONDS,
     ForcedAlignmentError,
     ForcedAlignmentService,
+)
+from app.services.spectrogram_service import (
+    SpectrogramColorMap,
+    SpectrogramGenerationError,
+    SpectrogramService,
 )
 from app.services.turkish_g2p_service import TurkishG2PError, TurkishG2PService
 
@@ -234,6 +245,268 @@ def get_segment_annotations(
         audio_segment_id,
     )
     return serialize_segment_annotations(audio_segment)
+
+
+def validate_contiguous_tier_intervals(
+    tier_name: str,
+    interval_tuples: list[tuple[str, float, float]],
+    segment_duration_seconds: float,
+) -> list[tuple[str, float, float]]:
+    if not interval_tuples:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"{tier_name} tier must contain at least one interval.",
+        )
+
+    contiguity_tolerance_seconds = 0.002
+    if abs(interval_tuples[0][1] - 0.0) > contiguity_tolerance_seconds:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"{tier_name} tier must begin at 0.0 seconds.",
+        )
+    if abs(interval_tuples[-1][2] - segment_duration_seconds) > contiguity_tolerance_seconds:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=(
+                f"{tier_name} tier must end at segment duration "
+                f"{segment_duration_seconds:.6f}s."
+            ),
+        )
+
+    validated_intervals: list[tuple[str, float, float]] = []
+    interval_count = len(interval_tuples)
+    for index, (raw_label, start_seconds, end_seconds) in enumerate(interval_tuples):
+        cleaned_label = raw_label.strip()
+        if not cleaned_label:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"{tier_name} interval {index} label cannot be blank; use SP or AP.",
+            )
+        normalized_start = 0.0 if index == 0 else validated_intervals[index - 1][2]
+        if index > 0 and abs(start_seconds - normalized_start) > contiguity_tolerance_seconds:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"{tier_name} tier has a gap or overlap between interval {index - 1} "
+                    f"and interval {index}."
+                ),
+            )
+        normalized_end = (
+            segment_duration_seconds if index == interval_count - 1 else end_seconds
+        )
+        interval_duration = normalized_end - normalized_start
+        if interval_duration < MINIMUM_INTERVAL_DURATION_SECONDS - 1e-6:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"{tier_name} interval {index} ({cleaned_label}) duration "
+                    f"{interval_duration:.6f}s is below the minimum 0.005s."
+                ),
+            )
+        validated_intervals.append((cleaned_label, normalized_start, normalized_end))
+
+    return validated_intervals
+
+
+@alignment_router.put(
+    "/segments/{audio_segment_id}/annotations",
+    response_model=SegmentAnnotationsResponse,
+)
+def save_segment_annotations(
+    audio_segment_id: int,
+    payload: SaveSegmentAnnotationsRequest,
+    database_session: Annotated[Session, Depends(get_database_session)],
+    application_settings: Annotated[
+        ApplicationSettings,
+        Depends(get_application_settings),
+    ],
+) -> SegmentAnnotationsResponse:
+    audio_segment = fetch_segment_with_annotations_or_raise(
+        database_session,
+        audio_segment_id,
+    )
+    audio_processing_service = AudioProcessingService(application_settings)
+    try:
+        segment_audio_path = audio_processing_service.resolve_storage_file(
+            audio_segment.segment_audio_relative_path
+        )
+        segment_duration_seconds = (
+            audio_processing_service.inspect_wav_file(segment_audio_path).duration_seconds
+            if segment_audio_path.is_file()
+            else audio_segment.duration_seconds
+        )
+    except AudioProcessingError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
+
+    validated_words = validate_contiguous_tier_intervals(
+        tier_name="Words",
+        interval_tuples=[
+            (item.word_text, item.start_seconds, item.end_seconds)
+            for item in payload.word_annotations
+        ],
+        segment_duration_seconds=segment_duration_seconds,
+    )
+    validated_phonemes = validate_contiguous_tier_intervals(
+        tier_name="Phonemes",
+        interval_tuples=[
+            (item.phoneme_label, item.start_seconds, item.end_seconds)
+            for item in payload.phoneme_annotations
+        ],
+        segment_duration_seconds=segment_duration_seconds,
+    )
+
+    database_session.execute(
+        delete(WordAnnotation).where(WordAnnotation.audio_segment_id == audio_segment.id)
+    )
+    database_session.execute(
+        delete(PhonemeAnnotation).where(
+            PhonemeAnnotation.audio_segment_id == audio_segment.id
+        )
+    )
+
+    for interval_index, (word_text, start_seconds, end_seconds) in enumerate(validated_words):
+        database_session.add(
+            WordAnnotation(
+                audio_segment_id=audio_segment.id,
+                interval_index=interval_index,
+                word_text=word_text,
+                start_seconds=start_seconds,
+                end_seconds=end_seconds,
+            )
+        )
+
+    for interval_index, (phoneme_label, start_seconds, end_seconds) in enumerate(
+        validated_phonemes
+    ):
+        database_session.add(
+            PhonemeAnnotation(
+                audio_segment_id=audio_segment.id,
+                interval_index=interval_index,
+                phoneme_label=phoneme_label,
+                start_seconds=start_seconds,
+                end_seconds=end_seconds,
+                phoneme_duration_seconds=end_seconds - start_seconds,
+            )
+        )
+
+    current_timestamp = get_current_utc_timestamp()
+    if payload.alignment_status is not None:
+        audio_segment.alignment_status = payload.alignment_status
+    elif audio_segment.alignment_status == "pending":
+        audio_segment.alignment_status = "in_review"
+
+    if payload.requires_manual_review is not None:
+        audio_segment.requires_manual_review = payload.requires_manual_review
+    elif payload.alignment_status == "approved":
+        audio_segment.requires_manual_review = False
+
+    audio_segment.updated_at = current_timestamp
+    database_session.commit()
+    database_session.expire_all()
+    reloaded_segment = fetch_segment_with_annotations_or_raise(
+        database_session,
+        audio_segment.id,
+    )
+    return serialize_segment_annotations(reloaded_segment)
+
+
+@alignment_router.get("/segments/{audio_segment_id}/spectrogram")
+def get_segment_spectrogram_image(
+    audio_segment_id: int,
+    database_session: Annotated[Session, Depends(get_database_session)],
+    application_settings: Annotated[
+        ApplicationSettings,
+        Depends(get_application_settings),
+    ],
+    fft_window_size: Annotated[int, Query(ge=128, le=4096)] = 1024,
+    hop_length_samples: Annotated[int, Query(ge=32, le=2048)] = 256,
+    dynamic_range_decibels: Annotated[float, Query(ge=20.0, le=120.0)] = 70.0,
+    maximum_frequency_hertz: Annotated[float, Query(ge=500.0, le=22050.0)] = 8000.0,
+    color_map: Annotated[SpectrogramColorMap, Query()] = "praat_grayscale",
+) -> Response:
+    audio_segment = fetch_segment_with_annotations_or_raise(
+        database_session,
+        audio_segment_id,
+    )
+    spectrogram_service = SpectrogramService(application_settings)
+    try:
+        artifact = spectrogram_service.render_segment_spectrogram(
+            segment_audio_relative_path=audio_segment.segment_audio_relative_path,
+            fft_window_size=fft_window_size,
+            hop_length_samples=hop_length_samples,
+            dynamic_range_decibels=dynamic_range_decibels,
+            maximum_frequency_hertz=maximum_frequency_hertz,
+            color_map=color_map,
+        )
+    except (SpectrogramGenerationError, AudioProcessingError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
+
+    return Response(
+        content=artifact.png_bytes,
+        media_type="image/png",
+        headers={
+            "X-Segment-Duration-Seconds": f"{artifact.duration_seconds:.6f}",
+            "X-Sample-Rate-Hertz": str(artifact.sample_rate_hertz),
+            "X-Maximum-Frequency-Hertz": f"{artifact.maximum_frequency_hertz:.1f}",
+            "Cache-Control": "private, max-age=300",
+        },
+    )
+
+
+@alignment_router.get(
+    "/segments/{audio_segment_id}/spectrogram/metadata",
+    response_model=SpectrogramMetadataResponse,
+)
+def get_segment_spectrogram_metadata(
+    audio_segment_id: int,
+    database_session: Annotated[Session, Depends(get_database_session)],
+    application_settings: Annotated[
+        ApplicationSettings,
+        Depends(get_application_settings),
+    ],
+    fft_window_size: Annotated[int, Query(ge=128, le=4096)] = 1024,
+    hop_length_samples: Annotated[int, Query(ge=32, le=2048)] = 256,
+    dynamic_range_decibels: Annotated[float, Query(ge=20.0, le=120.0)] = 70.0,
+    maximum_frequency_hertz: Annotated[float, Query(ge=500.0, le=22050.0)] = 8000.0,
+    color_map: Annotated[SpectrogramColorMap, Query()] = "praat_grayscale",
+) -> SpectrogramMetadataResponse:
+    audio_segment = fetch_segment_with_annotations_or_raise(
+        database_session,
+        audio_segment_id,
+    )
+    spectrogram_service = SpectrogramService(application_settings)
+    try:
+        artifact = spectrogram_service.render_segment_spectrogram(
+            segment_audio_relative_path=audio_segment.segment_audio_relative_path,
+            fft_window_size=fft_window_size,
+            hop_length_samples=hop_length_samples,
+            dynamic_range_decibels=dynamic_range_decibels,
+            maximum_frequency_hertz=maximum_frequency_hertz,
+            color_map=color_map,
+        )
+    except (SpectrogramGenerationError, AudioProcessingError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
+
+    return SpectrogramMetadataResponse(
+        audio_segment_id=audio_segment.id,
+        duration_seconds=artifact.duration_seconds,
+        sample_rate_hertz=artifact.sample_rate_hertz,
+        maximum_frequency_hertz=artifact.maximum_frequency_hertz,
+        fft_window_size=artifact.fft_window_size,
+        hop_length_samples=artifact.hop_length_samples,
+        dynamic_range_decibels=artifact.dynamic_range_decibels,
+        image_width_pixels=artifact.image_width_pixels,
+        image_height_pixels=artifact.image_height_pixels,
+    )
 
 
 @alignment_router.post(
