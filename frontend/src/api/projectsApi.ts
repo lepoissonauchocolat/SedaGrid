@@ -1,0 +1,93 @@
+import type {
+  CreateProjectPayload,
+  HealthStatus,
+  ProjectDetail,
+  ProjectSummary,
+  UpdateProjectPayload,
+  UpdateVocalRecordingPayload,
+  UploadVocalRecordingPayload,
+  VocalRecordingDetail,
+} from "../types/domain";
+import { requestJson, requestNoContent } from "./client";
+
+export function fetchHealthStatus(): Promise<HealthStatus> {
+  return requestJson<HealthStatus>("/api/health");
+}
+
+export function fetchProjects(): Promise<ProjectSummary[]> {
+  return requestJson<ProjectSummary[]>("/api/projects");
+}
+
+export function createProject(
+  payload: CreateProjectPayload,
+): Promise<ProjectSummary> {
+  return requestJson<ProjectSummary>("/api/projects", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchProjectDetail(projectId: number): Promise<ProjectDetail> {
+  return requestJson<ProjectDetail>(`/api/projects/${projectId}`);
+}
+
+export function updateProject(
+  projectId: number,
+  payload: UpdateProjectPayload,
+): Promise<ProjectDetail> {
+  return requestJson<ProjectDetail>(`/api/projects/${projectId}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteProject(projectId: number): Promise<void> {
+  return requestNoContent(`/api/projects/${projectId}`, {
+    method: "DELETE",
+  });
+}
+
+export function uploadVocalRecording(
+  projectId: number,
+  payload: UploadVocalRecordingPayload,
+): Promise<VocalRecordingDetail> {
+  const formData = new FormData();
+  formData.append("audio_file", payload.audioFile);
+  if (payload.title.trim().length > 0) {
+    formData.append("title", payload.title.trim());
+  }
+  if (payload.lyricsFile !== null) {
+    formData.append("lyrics_file", payload.lyricsFile);
+  } else if (payload.lyricsText !== null) {
+    formData.append("lyrics_text", payload.lyricsText);
+  }
+  return requestJson<VocalRecordingDetail>(`/api/projects/${projectId}/recordings`, {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export function updateVocalRecording(
+  vocalRecordingId: number,
+  payload: UpdateVocalRecordingPayload,
+): Promise<VocalRecordingDetail> {
+  return requestJson<VocalRecordingDetail>(`/api/recordings/${vocalRecordingId}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteVocalRecording(vocalRecordingId: number): Promise<void> {
+  return requestNoContent(`/api/recordings/${vocalRecordingId}`, {
+    method: "DELETE",
+  });
+}
