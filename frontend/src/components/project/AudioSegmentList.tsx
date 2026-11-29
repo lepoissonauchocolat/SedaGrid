@@ -1,13 +1,28 @@
 import { useState, type FormEvent } from "react";
-import { AlertTriangle, Check, Pencil, RefreshCw, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Cpu,
+  Pencil,
+  RefreshCw,
+  Sparkles,
+} from "lucide-react";
 
 import { buildAudioSegmentStreamUrl } from "../../api/client";
-import type { AudioSegmentSummary, UpdateAudioSegmentPayload } from "../../types/domain";
+import type {
+  AudioSegmentSummary,
+  SegmentAnnotations,
+  UpdateAudioSegmentPayload,
+} from "../../types/domain";
 import { formatDurationSeconds } from "./formatters";
 
 interface AudioSegmentListProps {
   vocalRecordingId: number;
   segments: AudioSegmentSummary[];
+  annotationsBySegmentId: Record<number, SegmentAnnotations>;
+  aligningSegmentIds: Record<number, boolean>;
   updatingSegmentIds: Record<number, boolean>;
   onUpdateSegment: (
     vocalRecordingId: number,
@@ -18,11 +33,19 @@ interface AudioSegmentListProps {
     vocalRecordingId: number,
     audioSegmentId: number,
   ) => Promise<boolean>;
+  onLoadSegmentAnnotations: (audioSegmentId: number) => Promise<void>;
+  onAlignSegment: (
+    vocalRecordingId: number,
+    audioSegmentId: number,
+    recomputeG2P?: boolean,
+  ) => Promise<boolean>;
 }
 
 interface AudioSegmentRowProps {
   vocalRecordingId: number;
   audioSegment: AudioSegmentSummary;
+  segmentAnnotations: SegmentAnnotations | undefined;
+  isAligning: boolean;
   isUpdating: boolean;
   onUpdateSegment: (
     vocalRecordingId: number,
@@ -33,16 +56,27 @@ interface AudioSegmentRowProps {
     vocalRecordingId: number,
     audioSegmentId: number,
   ) => Promise<boolean>;
+  onLoadSegmentAnnotations: (audioSegmentId: number) => Promise<void>;
+  onAlignSegment: (
+    vocalRecordingId: number,
+    audioSegmentId: number,
+    recomputeG2P?: boolean,
+  ) => Promise<boolean>;
 }
 
 function AudioSegmentRow({
   vocalRecordingId,
   audioSegment,
+  segmentAnnotations,
+  isAligning,
   isUpdating,
   onUpdateSegment,
   onRecomputeSegmentG2P,
+  onLoadSegmentAnnotations,
+  onAlignSegment,
 }: AudioSegmentRowProps) {
   const [isEditing, setIsEditing] = useState(false);
+  const [isAnnotationsExpanded, setIsAnnotationsExpanded] = useState(false);
   const [editedLyricText, setEditedLyricText] = useState(audioSegment.lyric_text);
   const [editedPhonemeSequence, setEditedPhonemeSequence] = useState(
     audioSegment.g2p_phoneme_sequence ?? "",
@@ -70,7 +104,29 @@ function AudioSegmentRow({
     }
   }
 
+  async function handleAlignClick(): Promise<void> {
+    const alignedSuccessfully = await onAlignSegment(
+      vocalRecordingId,
+      audioSegment.id,
+      false,
+    );
+    if (alignedSuccessfully) {
+      setIsAnnotationsExpanded(true);
+    }
+  }
+
+  async function handleToggleAnnotations(): Promise<void> {
+    const nextExpanded = !isAnnotationsExpanded;
+    setIsAnnotationsExpanded(nextExpanded);
+    if (nextExpanded && segmentAnnotations === undefined) {
+      await onLoadSegmentAnnotations(audioSegment.id);
+    }
+  }
+
   const audioSegmentUrl = buildAudioSegmentStreamUrl(audioSegment.id);
+  const isSegmentAligned = audioSegment.alignment_status !== "pending";
+  const wordAnnotations = segmentAnnotations?.word_annotations ?? [];
+  const phonemeAnnotations = segmentAnnotations?.phoneme_annotations ?? [];
 
   return (
     <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3.5">
@@ -84,7 +140,13 @@ function AudioSegmentRow({
             {audioSegment.source_end_seconds.toFixed(2)}s (
             {formatDurationSeconds(audioSegment.duration_seconds)})
           </span>
-          <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[10px] text-slate-300 uppercase">
+          <span
+            className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase ${
+              isSegmentAligned
+                ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-200"
+                : "border-slate-700 bg-slate-900 text-slate-300"
+            }`}
+          >
             {audioSegment.alignment_status}
           </span>
           {audioSegment.requires_manual_review && (
@@ -95,15 +157,24 @@ function AudioSegmentRow({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            disabled={isUpdating}
+            disabled={isUpdating || isAligning}
             onClick={() => void onRecomputeSegmentG2P(vocalRecordingId, audioSegment.id)}
             className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-300 transition hover:bg-slate-800 hover:text-cyan-200 disabled:opacity-50"
           >
             <RefreshCw className={`h-3 w-3 ${isUpdating ? "animate-spin" : ""}`} />
             Run G2P
+          </button>
+          <button
+            type="button"
+            disabled={isAligning || isUpdating}
+            onClick={() => void handleAlignClick()}
+            className="inline-flex items-center gap-1 rounded-md bg-cyan-500/90 px-2.5 py-1 text-[11px] font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+          >
+            <Cpu className={`h-3 w-3 ${isAligning ? "animate-pulse" : ""}`} />
+            {isAligning ? "Aligning..." : isSegmentAligned ? "Re-align SOFA" : "Align SOFA"}
           </button>
           {!isEditing && (
             <button
@@ -197,6 +268,87 @@ function AudioSegmentRow({
           </div>
         </div>
       )}
+
+      {isSegmentAligned && (
+        <div className="mt-2.5 border-t border-slate-800/80 pt-2">
+          <button
+            type="button"
+            onClick={() => void handleToggleAnnotations()}
+            className="flex w-full items-center justify-between text-left text-[11px] font-medium text-cyan-300 transition hover:text-cyan-200"
+          >
+            <span>
+              Aligned Tiers Preview{" "}
+              {segmentAnnotations !== undefined
+                ? `(${wordAnnotations.length} word intervals · ${phonemeAnnotations.length} phoneme intervals)`
+                : ""}
+            </span>
+            {isAnnotationsExpanded ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
+
+          {isAnnotationsExpanded && (
+            <div className="mt-2 space-y-2 rounded-md border border-slate-800 bg-slate-900/80 p-2.5">
+              {segmentAnnotations === undefined ? (
+                <p className="text-xs text-slate-400">Loading aligned intervals...</p>
+              ) : (
+                <>
+                  <div>
+                    <div className="mb-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                      Word Tier
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {wordAnnotations.map((wordInterval) => (
+                        <span
+                          key={wordInterval.id}
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[11px] ${
+                            wordInterval.word_text === "SP" || wordInterval.word_text === "AP"
+                              ? "border-slate-700 bg-slate-950 text-slate-500"
+                              : "border-cyan-500/30 bg-cyan-950/40 text-cyan-200"
+                          }`}
+                          title={`${wordInterval.start_seconds.toFixed(3)}s – ${wordInterval.end_seconds.toFixed(3)}s`}
+                        >
+                          {wordInterval.word_text}{" "}
+                          <span className="text-[10px] text-slate-400">
+                            ({(wordInterval.end_seconds - wordInterval.start_seconds).toFixed(2)}s)
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                      Phoneme Tier
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {phonemeAnnotations.map((phonemeInterval) => (
+                        <span
+                          key={phonemeInterval.id}
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                            phonemeInterval.phoneme_label === "SP" ||
+                            phonemeInterval.phoneme_label === "AP"
+                              ? "border-slate-800 bg-slate-950 text-slate-500"
+                              : "border-emerald-500/30 bg-emerald-950/30 text-emerald-300"
+                          }`}
+                          title={`${phonemeInterval.start_seconds.toFixed(3)}s – ${phonemeInterval.end_seconds.toFixed(3)}s (${(phonemeInterval.phoneme_duration_seconds * 1000).toFixed(0)}ms)`}
+                        >
+                          {phonemeInterval.phoneme_label}
+                          <span className="ml-1 text-[9px] text-slate-400">
+                            {(phonemeInterval.phoneme_duration_seconds * 1000).toFixed(0)}ms
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -204,9 +356,13 @@ function AudioSegmentRow({
 export function AudioSegmentList({
   vocalRecordingId,
   segments,
+  annotationsBySegmentId,
+  aligningSegmentIds,
   updatingSegmentIds,
   onUpdateSegment,
   onRecomputeSegmentG2P,
+  onLoadSegmentAnnotations,
+  onAlignSegment,
 }: AudioSegmentListProps) {
   if (segments.length === 0) {
     return null;
@@ -219,9 +375,13 @@ export function AudioSegmentList({
           key={audioSegment.id}
           vocalRecordingId={vocalRecordingId}
           audioSegment={audioSegment}
+          segmentAnnotations={annotationsBySegmentId[audioSegment.id]}
+          isAligning={Boolean(aligningSegmentIds[audioSegment.id])}
           isUpdating={Boolean(updatingSegmentIds[audioSegment.id])}
           onUpdateSegment={onUpdateSegment}
           onRecomputeSegmentG2P={onRecomputeSegmentG2P}
+          onLoadSegmentAnnotations={onLoadSegmentAnnotations}
+          onAlignSegment={onAlignSegment}
         />
       ))}
     </div>

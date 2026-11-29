@@ -157,3 +157,41 @@ export interface SegmentG2PResult {
   segment: AudioSegmentSummary;
   conversion: G2PConversionResult;
 }
+
+export interface AlignmentConfiguration {
+  backend_name: string;
+  sofa_use_mock: boolean;
+  sofa_language_config: string;
+  sofa_output_format: string;
+  sofa_device: string;
+  sofa_checkpoint_filename: string;
+  sofa_checkpoint_exists: boolean;
+  sofa_dictionary_exists: boolean;
+  sofa_repo_exists: boolean;
+}
+
+export interface AlignSegmentPayload {
+  recompute_g2p: boolean;
+}
+
+export interface SegmentAnnotations {
+  segment: AudioSegmentSummary;
+  word_annotations: WordAnnotation[];
+  phoneme_annotations: PhonemeAnnotation[];
+}
+
+export interface SegmentAlignmentResult extends SegmentAnnotations {
+  backend_name: string;
+  checkpoint_name: string;
+  device_used: string;
+}
+
+export interface RecordingAlignmentResult {
+  vocal_recording_id: number;
+  processing_status: string;
+  aligned_segment_count: number;
+  backend_name: string;
+  checkpoint_name: string;
+  device_used: string;
+  results: SegmentAlignmentResult[];
+}

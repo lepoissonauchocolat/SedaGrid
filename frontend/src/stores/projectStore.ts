@@ -1,13 +1,17 @@
 import { create } from "zustand";
 
 import {
+  alignAllRecordingSegments,
+  alignSingleSegment,
   createProject,
   deleteProject,
   deleteVocalRecording,
+  fetchAlignmentConfiguration,
   fetchHealthStatus,
   fetchProjectDetail,
   fetchProjects,
   fetchRecordingSegments,
+  fetchSegmentAnnotations,
   recomputeSegmentG2P,
   segmentVocalRecording,
   updateAudioSegment,
@@ -16,11 +20,13 @@ import {
   uploadVocalRecording,
 } from "../api/projectsApi";
 import type {
+  AlignmentConfiguration,
   AudioSegmentSummary,
   CreateProjectPayload,
   HealthStatus,
   ProjectDetail,
   ProjectSummary,
+  SegmentAnnotations,
   SegmentRecordingPayload,
   UpdateAudioSegmentPayload,
   UpdateProjectPayload,
@@ -33,11 +39,15 @@ interface ProjectWorkspaceState {
   selectedProjectId: number | null;
   selectedProjectDetail: ProjectDetail | null;
   segmentsByRecordingId: Record<number, AudioSegmentSummary[]>;
+  annotationsBySegmentId: Record<number, SegmentAnnotations>;
   outOfVocabularyWordsByRecordingId: Record<number, string[]>;
   g2pBackendByRecordingId: Record<number, string | null>;
   segmentingRecordingIds: Record<number, boolean>;
+  aligningRecordingIds: Record<number, boolean>;
+  aligningSegmentIds: Record<number, boolean>;
   updatingSegmentIds: Record<number, boolean>;
   healthStatus: HealthStatus | null;
+  alignmentConfiguration: AlignmentConfiguration | null;
   isLoadingProjects: boolean;
   isLoadingProjectDetail: boolean;
   isSubmittingProject: boolean;
@@ -70,6 +80,13 @@ interface ProjectWorkspaceState {
     vocalRecordingId: number,
     audioSegmentId: number,
   ) => Promise<boolean>;
+  loadAnnotationsForSegment: (audioSegmentId: number) => Promise<void>;
+  runAlignmentForSegment: (
+    vocalRecordingId: number,
+    audioSegmentId: number,
+    recomputeG2P?: boolean,
+  ) => Promise<boolean>;
+  runAlignmentForRecording: (vocalRecordingId: number) => Promise<boolean>;
   clearErrorMessage: () => void;
 }
 
@@ -85,11 +102,15 @@ export const useProjectWorkspaceStore = create<ProjectWorkspaceState>((set, get)
   selectedProjectId: null,
   selectedProjectDetail: null,
   segmentsByRecordingId: {},
+  annotationsBySegmentId: {},
   outOfVocabularyWordsByRecordingId: {},
   g2pBackendByRecordingId: {},
   segmentingRecordingIds: {},
+  aligningRecordingIds: {},
+  aligningSegmentIds: {},
   updatingSegmentIds: {},
   healthStatus: null,
+  alignmentConfiguration: null,
   isLoadingProjects: false,
   isLoadingProjectDetail: false,
   isSubmittingProject: false,
@@ -99,8 +120,9 @@ export const useProjectWorkspaceStore = create<ProjectWorkspaceState>((set, get)
   loadWorkspace: async () => {
     set({ isLoadingProjects: true, errorMessage: null });
     try {
-      const [healthStatus, projects] = await Promise.all([
+      const [healthStatus, alignmentConfiguration, projects] = await Promise.all([
         fetchHealthStatus().catch(() => null),
+        fetchAlignmentConfiguration().catch(() => null),
         fetchProjects(),
       ]);
       const currentSelectedProjectId = get().selectedProjectId;
@@ -112,6 +134,7 @@ export const useProjectWorkspaceStore = create<ProjectWorkspaceState>((set, get)
 
       set({
         healthStatus,
+        alignmentConfiguration,
         projects,
         selectedProjectId: nextSelectedProjectId,
         isLoadingProjects: false,
@@ -449,6 +472,131 @@ export const useProjectWorkspaceStore = create<ProjectWorkspaceState>((set, get)
         updatingSegmentIds: {
           ...previousState.updatingSegmentIds,
           [audioSegmentId]: false,
+        },
+        errorMessage: extractReadableErrorMessage(error),
+      }));
+      return false;
+    }
+  },
+
+  loadAnnotationsForSegment: async (audioSegmentId: number) => {
+    try {
+      const annotations = await fetchSegmentAnnotations(audioSegmentId);
+      set((previousState) => ({
+        annotationsBySegmentId: {
+          ...previousState.annotationsBySegmentId,
+          [audioSegmentId]: annotations,
+        },
+      }));
+    } catch (error: unknown) {
+      set({ errorMessage: extractReadableErrorMessage(error) });
+    }
+  },
+
+  runAlignmentForSegment: async (
+    vocalRecordingId: number,
+    audioSegmentId: number,
+    recomputeG2P: boolean = false,
+  ) => {
+    const activeProjectId = get().selectedProjectId;
+    set((previousState) => ({
+      aligningSegmentIds: {
+        ...previousState.aligningSegmentIds,
+        [audioSegmentId]: true,
+      },
+      errorMessage: null,
+    }));
+    try {
+      const alignmentResult = await alignSingleSegment(audioSegmentId, {
+        recompute_g2p: recomputeG2P,
+      });
+      const updatedDetail =
+        activeProjectId !== null ? await fetchProjectDetail(activeProjectId) : null;
+      set((previousState) => {
+        const existingSegments = previousState.segmentsByRecordingId[vocalRecordingId] ?? [];
+        return {
+          selectedProjectDetail: updatedDetail ?? previousState.selectedProjectDetail,
+          segmentsByRecordingId: {
+            ...previousState.segmentsByRecordingId,
+            [vocalRecordingId]: existingSegments.map((segment) =>
+              segment.id === audioSegmentId ? alignmentResult.segment : segment,
+            ),
+          },
+          annotationsBySegmentId: {
+            ...previousState.annotationsBySegmentId,
+            [audioSegmentId]: {
+              segment: alignmentResult.segment,
+              word_annotations: alignmentResult.word_annotations,
+              phoneme_annotations: alignmentResult.phoneme_annotations,
+            },
+          },
+          aligningSegmentIds: {
+            ...previousState.aligningSegmentIds,
+            [audioSegmentId]: false,
+          },
+        };
+      });
+      return true;
+    } catch (error: unknown) {
+      set((previousState) => ({
+        aligningSegmentIds: {
+          ...previousState.aligningSegmentIds,
+          [audioSegmentId]: false,
+        },
+        errorMessage: extractReadableErrorMessage(error),
+      }));
+      return false;
+    }
+  },
+
+  runAlignmentForRecording: async (vocalRecordingId: number) => {
+    const activeProjectId = get().selectedProjectId;
+    set((previousState) => ({
+      aligningRecordingIds: {
+        ...previousState.aligningRecordingIds,
+        [vocalRecordingId]: true,
+      },
+      errorMessage: null,
+    }));
+    try {
+      const alignmentResponse = await alignAllRecordingSegments(vocalRecordingId, {
+        recompute_g2p: false,
+      });
+      const [updatedProjects, updatedDetail] = await Promise.all([
+        fetchProjects(),
+        activeProjectId !== null ? fetchProjectDetail(activeProjectId) : Promise.resolve(null),
+      ]);
+      set((previousState) => {
+        const updatedAnnotations = { ...previousState.annotationsBySegmentId };
+        const alignedSegments: AudioSegmentSummary[] = [];
+        for (const result of alignmentResponse.results) {
+          alignedSegments.push(result.segment);
+          updatedAnnotations[result.segment.id] = {
+            segment: result.segment,
+            word_annotations: result.word_annotations,
+            phoneme_annotations: result.phoneme_annotations,
+          };
+        }
+        return {
+          projects: updatedProjects,
+          selectedProjectDetail: updatedDetail ?? previousState.selectedProjectDetail,
+          segmentsByRecordingId: {
+            ...previousState.segmentsByRecordingId,
+            [vocalRecordingId]: alignedSegments,
+          },
+          annotationsBySegmentId: updatedAnnotations,
+          aligningRecordingIds: {
+            ...previousState.aligningRecordingIds,
+            [vocalRecordingId]: false,
+          },
+        };
+      });
+      return true;
+    } catch (error: unknown) {
+      set((previousState) => ({
+        aligningRecordingIds: {
+          ...previousState.aligningRecordingIds,
+          [vocalRecordingId]: false,
         },
         errorMessage: extractReadableErrorMessage(error),
       }));

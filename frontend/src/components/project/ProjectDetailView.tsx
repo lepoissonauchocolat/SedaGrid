@@ -4,6 +4,7 @@ import { AudioLines, Check, FolderOpen, Layers, Pencil, Trash2, X } from "lucide
 import type {
   AudioSegmentSummary,
   ProjectDetail,
+  SegmentAnnotations,
   SegmentRecordingPayload,
   UpdateAudioSegmentPayload,
   UpdateProjectPayload,
@@ -17,9 +18,12 @@ import { VocalRecordingCard } from "./VocalRecordingCard";
 interface ProjectDetailViewProps {
   projectDetail: ProjectDetail | null;
   segmentsByRecordingId: Record<number, AudioSegmentSummary[]>;
+  annotationsBySegmentId: Record<number, SegmentAnnotations>;
   outOfVocabularyWordsByRecordingId: Record<number, string[]>;
   g2pBackendByRecordingId: Record<number, string | null>;
   segmentingRecordingIds: Record<number, boolean>;
+  aligningRecordingIds: Record<number, boolean>;
+  aligningSegmentIds: Record<number, boolean>;
   updatingSegmentIds: Record<number, boolean>;
   targetSampleRateHertz: number;
   isLoadingProjectDetail: boolean;
@@ -48,14 +52,24 @@ interface ProjectDetailViewProps {
     vocalRecordingId: number,
     audioSegmentId: number,
   ) => Promise<boolean>;
+  onLoadSegmentAnnotations: (audioSegmentId: number) => Promise<void>;
+  onAlignSegment: (
+    vocalRecordingId: number,
+    audioSegmentId: number,
+    recomputeG2P?: boolean,
+  ) => Promise<boolean>;
+  onAlignRecording: (vocalRecordingId: number) => Promise<boolean>;
 }
 
 export function ProjectDetailView({
   projectDetail,
   segmentsByRecordingId,
+  annotationsBySegmentId,
   outOfVocabularyWordsByRecordingId,
   g2pBackendByRecordingId,
   segmentingRecordingIds,
+  aligningRecordingIds,
+  aligningSegmentIds,
   updatingSegmentIds,
   targetSampleRateHertz,
   isLoadingProjectDetail,
@@ -71,6 +85,9 @@ export function ProjectDetailView({
   onRunSegmentation,
   onUpdateSegment,
   onRecomputeSegmentG2P,
+  onLoadSegmentAnnotations,
+  onAlignSegment,
+  onAlignRecording,
 }: ProjectDetailViewProps) {
   const [isEditingMetadata, setIsEditingMetadata] = useState(false);
   const [isConfirmingProjectDelete, setIsConfirmingProjectDelete] = useState(false);
@@ -281,12 +298,15 @@ export function ProjectDetailView({
                   key={vocalRecording.id}
                   vocalRecording={vocalRecording}
                   segments={segmentsByRecordingId[vocalRecording.id] ?? []}
+                  annotationsBySegmentId={annotationsBySegmentId}
                   outOfVocabularyWords={
                     outOfVocabularyWordsByRecordingId[vocalRecording.id] ?? []
                   }
                   g2pBackendName={g2pBackendByRecordingId[vocalRecording.id] ?? null}
                   isSubmitting={isSubmittingProject}
                   isSegmenting={Boolean(segmentingRecordingIds[vocalRecording.id])}
+                  isAligningRecording={Boolean(aligningRecordingIds[vocalRecording.id])}
+                  aligningSegmentIds={aligningSegmentIds}
                   updatingSegmentIds={updatingSegmentIds}
                   onUpdateRecording={onUpdateRecording}
                   onDeleteRecording={onDeleteRecording}
@@ -294,6 +314,9 @@ export function ProjectDetailView({
                   onRunSegmentation={onRunSegmentation}
                   onUpdateSegment={onUpdateSegment}
                   onRecomputeSegmentG2P={onRecomputeSegmentG2P}
+                  onLoadSegmentAnnotations={onLoadSegmentAnnotations}
+                  onAlignSegment={onAlignSegment}
+                  onAlignRecording={onAlignRecording}
                 />
               ))}
             </div>

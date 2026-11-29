@@ -1,3 +1,10 @@
+from app.schemas.alignment_schemas import (
+    AlignmentConfigurationResponse,
+    AlignSegmentRequest,
+    RecordingAlignmentResponse,
+    SegmentAlignmentResponse,
+    SegmentAnnotationsResponse,
+)
 from app.schemas.project_schemas import (
     AudioSegmentSummaryResponse,
     HealthStatusResponse,
@@ -22,6 +29,8 @@ from app.schemas.segment_schemas import (
 )
 
 __all__ = [
+    "AlignSegmentRequest",
+    "AlignmentConfigurationResponse",
     "AudioSegmentSummaryResponse",
     "AudioSegmentUpdateRequest",
     "G2PConvertRequest",
@@ -32,6 +41,9 @@ __all__ = [
     "ProjectDetailResponse",
     "ProjectSummaryResponse",
     "ProjectUpdateRequest",
+    "RecordingAlignmentResponse",
+    "SegmentAlignmentResponse",
+    "SegmentAnnotationsResponse",
     "SegmentG2PResponse",
     "SegmentRecordingRequest",
     "SegmentRecordingResponse",

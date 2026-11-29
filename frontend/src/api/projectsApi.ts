@@ -1,9 +1,14 @@
 import type {
+  AlignmentConfiguration,
+  AlignSegmentPayload,
   AudioSegmentSummary,
   CreateProjectPayload,
   HealthStatus,
   ProjectDetail,
   ProjectSummary,
+  RecordingAlignmentResult,
+  SegmentAlignmentResult,
+  SegmentAnnotations,
   SegmentG2PResult,
   SegmentRecordingPayload,
   SegmentRecordingResult,
@@ -140,4 +145,48 @@ export function recomputeSegmentG2P(
   return requestJson<SegmentG2PResult>(`/api/segments/${audioSegmentId}/g2p`, {
     method: "POST",
   });
+}
+
+export function fetchAlignmentConfiguration(): Promise<AlignmentConfiguration> {
+  return requestJson<AlignmentConfiguration>("/api/alignment/configuration");
+}
+
+export function fetchSegmentAnnotations(
+  audioSegmentId: number,
+): Promise<SegmentAnnotations> {
+  return requestJson<SegmentAnnotations>(
+    `/api/segments/${audioSegmentId}/annotations`,
+  );
+}
+
+export function alignSingleSegment(
+  audioSegmentId: number,
+  payload: AlignSegmentPayload = { recompute_g2p: false },
+): Promise<SegmentAlignmentResult> {
+  return requestJson<SegmentAlignmentResult>(
+    `/api/segments/${audioSegmentId}/align`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function alignAllRecordingSegments(
+  vocalRecordingId: number,
+  payload: AlignSegmentPayload = { recompute_g2p: false },
+): Promise<RecordingAlignmentResult> {
+  return requestJson<RecordingAlignmentResult>(
+    `/api/recordings/${vocalRecordingId}/align`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
 }

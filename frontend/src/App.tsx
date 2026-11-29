@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, AlertCircle, AudioWaveform, X } from "lucide-react";
+import { Activity, AlertCircle, AudioWaveform, Cpu, X } from "lucide-react";
 
 import { CreateProjectModal } from "./components/project/CreateProjectModal";
 import { ProjectDetailView } from "./components/project/ProjectDetailView";
@@ -13,6 +13,7 @@ export function App() {
   const selectedProjectId = useProjectWorkspaceStore((state) => state.selectedProjectId);
   const selectedProjectDetail = useProjectWorkspaceStore((state) => state.selectedProjectDetail);
   const segmentsByRecordingId = useProjectWorkspaceStore((state) => state.segmentsByRecordingId);
+  const annotationsBySegmentId = useProjectWorkspaceStore((state) => state.annotationsBySegmentId);
   const outOfVocabularyWordsByRecordingId = useProjectWorkspaceStore(
     (state) => state.outOfVocabularyWordsByRecordingId,
   );
@@ -22,8 +23,13 @@ export function App() {
   const segmentingRecordingIds = useProjectWorkspaceStore(
     (state) => state.segmentingRecordingIds,
   );
+  const aligningRecordingIds = useProjectWorkspaceStore((state) => state.aligningRecordingIds);
+  const aligningSegmentIds = useProjectWorkspaceStore((state) => state.aligningSegmentIds);
   const updatingSegmentIds = useProjectWorkspaceStore((state) => state.updatingSegmentIds);
   const healthStatus = useProjectWorkspaceStore((state) => state.healthStatus);
+  const alignmentConfiguration = useProjectWorkspaceStore(
+    (state) => state.alignmentConfiguration,
+  );
   const isLoadingProjects = useProjectWorkspaceStore((state) => state.isLoadingProjects);
   const isLoadingProjectDetail = useProjectWorkspaceStore(
     (state) => state.isLoadingProjectDetail,
@@ -55,6 +61,15 @@ export function App() {
   const recomputeTurkishG2PForSegment = useProjectWorkspaceStore(
     (state) => state.recomputeTurkishG2PForSegment,
   );
+  const loadAnnotationsForSegment = useProjectWorkspaceStore(
+    (state) => state.loadAnnotationsForSegment,
+  );
+  const runAlignmentForSegment = useProjectWorkspaceStore(
+    (state) => state.runAlignmentForSegment,
+  );
+  const runAlignmentForRecording = useProjectWorkspaceStore(
+    (state) => state.runAlignmentForRecording,
+  );
   const clearErrorMessage = useProjectWorkspaceStore((state) => state.clearErrorMessage);
 
   useEffect(() => {
@@ -78,7 +93,14 @@ export function App() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {alignmentConfiguration !== null && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 font-mono text-cyan-200">
+              <Cpu className="h-3 w-3" />
+              SOFA: {alignmentConfiguration.sofa_checkpoint_filename} (
+              {alignmentConfiguration.sofa_language_config})
+            </span>
+          )}
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono ${
               healthStatus?.database_connected
@@ -124,9 +146,12 @@ export function App() {
         <ProjectDetailView
           projectDetail={selectedProjectDetail}
           segmentsByRecordingId={segmentsByRecordingId}
+          annotationsBySegmentId={annotationsBySegmentId}
           outOfVocabularyWordsByRecordingId={outOfVocabularyWordsByRecordingId}
           g2pBackendByRecordingId={g2pBackendByRecordingId}
           segmentingRecordingIds={segmentingRecordingIds}
+          aligningRecordingIds={aligningRecordingIds}
+          aligningSegmentIds={aligningSegmentIds}
           updatingSegmentIds={updatingSegmentIds}
           targetSampleRateHertz={targetSampleRateHertz}
           isLoadingProjectDetail={isLoadingProjectDetail}
@@ -142,6 +167,9 @@ export function App() {
           onRunSegmentation={runSegmentationForRecording}
           onUpdateSegment={updateSegmentDetails}
           onRecomputeSegmentG2P={recomputeTurkishG2PForSegment}
+          onLoadSegmentAnnotations={loadAnnotationsForSegment}
+          onAlignSegment={runAlignmentForSegment}
+          onAlignRecording={runAlignmentForRecording}
         />
       </div>
 

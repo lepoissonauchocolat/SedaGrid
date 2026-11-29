@@ -39,6 +39,11 @@ class ApplicationSettings(BaseSettings):
     sofa_repo_path: str = Field(default="./models/sofa/SOFA")
     sofa_checkpoint_path: str = Field(default="./models/sofa/pretrained.ckpt")
     sofa_dictionary_path: str = Field(default="./models/sofa/dictionary.txt")
+    sofa_language_config: str = Field(default="tr")
+    sofa_output_format: str = Field(default="TextGrid")
+    sofa_device: str = Field(default="auto")
+    sofa_inference_timeout_seconds: int = Field(default=300, ge=10, le=3600)
+    sofa_use_mock: bool = Field(default=False)
 
     def resolve_path(self, configured_path: str) -> Path:
         candidate_path = Path(configured_path)
@@ -66,6 +71,15 @@ class ApplicationSettings(BaseSettings):
 
     def get_mfa_g2p_cache_file(self) -> Path:
         return self.resolve_path(self.mfa_g2p_cache_path)
+
+    def get_sofa_repo_directory(self) -> Path:
+        return self.resolve_path(self.sofa_repo_path)
+
+    def get_sofa_checkpoint_file(self) -> Path:
+        return self.resolve_path(self.sofa_checkpoint_path)
+
+    def get_sofa_dictionary_file(self) -> Path:
+        return self.resolve_path(self.sofa_dictionary_path)
 
     def get_resolved_database_url(self) -> str:
         sqlite_prefix = "sqlite:///"

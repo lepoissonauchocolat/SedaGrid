@@ -5,7 +5,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.configuration import ApplicationSettings, get_application_settings
-from app.routers import health_router, projects_router, recordings_router, segments_router
+from app.routers import (
+    alignment_router,
+    health_router,
+    projects_router,
+    recordings_router,
+    segments_router,
+)
 
 
 def create_application(
@@ -36,6 +42,7 @@ def create_application(
     fastapi_application.include_router(projects_router)
     fastapi_application.include_router(recordings_router)
     fastapi_application.include_router(segments_router)
+    fastapi_application.include_router(alignment_router)
     return fastapi_application
 
 

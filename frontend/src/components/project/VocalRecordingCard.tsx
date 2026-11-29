@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Cpu,
   Layers,
   Pencil,
   Scissors,
@@ -16,6 +17,7 @@ import { buildRecordingAudioUrl } from "../../api/client";
 import type {
   AudioSegmentSummary,
   AudioVariant,
+  SegmentAnnotations,
   SegmentRecordingPayload,
   UpdateAudioSegmentPayload,
   UpdateVocalRecordingPayload,
@@ -32,10 +34,13 @@ import {
 interface VocalRecordingCardProps {
   vocalRecording: VocalRecordingSummary;
   segments: AudioSegmentSummary[];
+  annotationsBySegmentId: Record<number, SegmentAnnotations>;
   outOfVocabularyWords: string[];
   g2pBackendName: string | null;
   isSubmitting: boolean;
   isSegmenting: boolean;
+  isAligningRecording: boolean;
+  aligningSegmentIds: Record<number, boolean>;
   updatingSegmentIds: Record<number, boolean>;
   onUpdateRecording: (
     vocalRecordingId: number,
@@ -56,15 +61,25 @@ interface VocalRecordingCardProps {
     vocalRecordingId: number,
     audioSegmentId: number,
   ) => Promise<boolean>;
+  onLoadSegmentAnnotations: (audioSegmentId: number) => Promise<void>;
+  onAlignSegment: (
+    vocalRecordingId: number,
+    audioSegmentId: number,
+    recomputeG2P?: boolean,
+  ) => Promise<boolean>;
+  onAlignRecording: (vocalRecordingId: number) => Promise<boolean>;
 }
 
 export function VocalRecordingCard({
   vocalRecording,
   segments,
+  annotationsBySegmentId,
   outOfVocabularyWords,
   g2pBackendName,
   isSubmitting,
   isSegmenting,
+  isAligningRecording,
+  aligningSegmentIds,
   updatingSegmentIds,
   onUpdateRecording,
   onDeleteRecording,
@@ -72,6 +87,9 @@ export function VocalRecordingCard({
   onRunSegmentation,
   onUpdateSegment,
   onRecomputeSegmentG2P,
+  onLoadSegmentAnnotations,
+  onAlignSegment,
+  onAlignRecording,
 }: VocalRecordingCardProps) {
   const [selectedAudioVariant, setSelectedAudioVariant] = useState<AudioVariant>("normalized");
   const [isLyricsExpanded, setIsLyricsExpanded] = useState(false);
@@ -298,19 +316,38 @@ export function VocalRecordingCard({
             </label>
           </div>
 
-          <button
-            type="button"
-            disabled={isSegmenting}
-            onClick={() => void handleTriggerSegmentation()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Scissors className="h-3.5 w-3.5" />
-            {isSegmenting
-              ? "Segmenting..."
-              : vocalRecording.audio_segment_count > 0
-                ? "Re-segment Recording"
-                : "Segment Recording"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={isSegmenting || isAligningRecording}
+              onClick={() => void handleTriggerSegmentation()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Scissors className="h-3.5 w-3.5" />
+              {isSegmenting
+                ? "Segmenting..."
+                : vocalRecording.audio_segment_count > 0
+                  ? "Re-segment Recording"
+                  : "Segment Recording"}
+            </button>
+
+            {vocalRecording.audio_segment_count > 0 && (
+              <button
+                type="button"
+                disabled={isAligningRecording || isSegmenting}
+                onClick={async () => {
+                  const alignedSuccessfully = await onAlignRecording(vocalRecording.id);
+                  if (alignedSuccessfully) {
+                    setIsSegmentsExpanded(true);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Cpu className={`h-3.5 w-3.5 ${isAligningRecording ? "animate-pulse" : ""}`} />
+                {isAligningRecording ? "Aligning Segments..." : "Align All (SOFA)"}
+              </button>
+            )}
+          </div>
         </div>
 
         {g2pBackendName !== null && (
@@ -350,9 +387,13 @@ export function VocalRecordingCard({
               <AudioSegmentList
                 vocalRecordingId={vocalRecording.id}
                 segments={segments}
+                annotationsBySegmentId={annotationsBySegmentId}
+                aligningSegmentIds={aligningSegmentIds}
                 updatingSegmentIds={updatingSegmentIds}
                 onUpdateSegment={onUpdateSegment}
                 onRecomputeSegmentG2P={onRecomputeSegmentG2P}
+                onLoadSegmentAnnotations={onLoadSegmentAnnotations}
+                onAlignSegment={onAlignSegment}
               />
             )}
           </div>
