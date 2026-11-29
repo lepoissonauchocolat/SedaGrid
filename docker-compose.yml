@@ -1,0 +1,68 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sedagrid}
+      POSTGRES_USER: ${POSTGRES_USER:-sedagrid}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sedagrid_local_dev}
+    volumes:
+      - sedagrid_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sedagrid} -d ${POSTGRES_DB:-sedagrid}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sedagrid}:${POSTGRES_PASSWORD:-sedagrid_local_dev}@postgres:5432/${POSTGRES_DB:-sedagrid}
+      STORAGE_ROOT_PATH: /workspace/storage
+      MODELS_ROOT_PATH: /workspace/models
+      TARGET_SAMPLE_RATE_HERTZ: ${TARGET_SAMPLE_RATE_HERTZ:-44100}
+      MAX_AUDIO_UPLOAD_BYTES: ${MAX_AUDIO_UPLOAD_BYTES:-262144000}
+      MAX_LYRICS_UPLOAD_BYTES: ${MAX_LYRICS_UPLOAD_BYTES:-1048576}
+      MIN_SEGMENT_SECONDS: ${MIN_SEGMENT_SECONDS:-10.0}
+      MAX_SEGMENT_SECONDS: ${MAX_SEGMENT_SECONDS:-15.0}
+      SEGMENTATION_ALIGNMENT_BACKEND: ${SEGMENTATION_ALIGNMENT_BACKEND:-energy_vad}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      MFA_CONDA_EXECUTABLE: ${MFA_CONDA_EXECUTABLE:-conda}
+      MFA_CONDA_ENVIRONMENT_NAME: ${MFA_CONDA_ENVIRONMENT_NAME:-mfa}
+      MFA_TURKISH_G2P_MODEL_PATH: /workspace/models/mfa/turkish_mfa.zip
+      MFA_G2P_CACHE_PATH: /workspace/storage/g2p_cache/turkish_lexicon_cache.json
+      MFA_G2P_USE_MOCK: ${MFA_G2P_USE_MOCK:-false}
+      SOFA_PYTHON_EXECUTABLE: ${SOFA_PYTHON_EXECUTABLE:-python3}
+      SOFA_REPO_PATH: /workspace/models/sofa/SOFA
+      SOFA_CHECKPOINT_PATH: /workspace/models/sofa/pretrained.ckpt
+      SOFA_DICTIONARY_PATH: /workspace/models/sofa/dictionary.txt
+      SOFA_LANGUAGE_CONFIG: ${SOFA_LANGUAGE_CONFIG:-tr}
+      SOFA_OUTPUT_FORMAT: ${SOFA_OUTPUT_FORMAT:-TextGrid}
+      SOFA_DEVICE: ${SOFA_DEVICE:-auto}
+      SOFA_INFERENCE_TIMEOUT_SECONDS: ${SOFA_INFERENCE_TIMEOUT_SECONDS:-300}
+      SOFA_USE_MOCK: ${SOFA_USE_MOCK:-false}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - ./models:/workspace/models
+      - ./storage:/workspace/storage
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-5173}:8080"
+
+volumes:
+  sedagrid_postgres_data:
