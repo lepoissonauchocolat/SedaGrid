@@ -237,3 +237,36 @@ export interface SaveSegmentAnnotationsPayload {
   alignment_status?: AlignmentStatus;
   requires_manual_review?: boolean;
 }
+
+export type ExportFormat = "sofa" | "textgrid" | "combined";
+
+export interface SegmentExportValidation {
+  audio_segment_id: number;
+  segment_name: string;
+  alignment_status: string;
+  wav_duration_seconds: number;
+  word_count: number;
+  phoneme_count: number;
+  phoneme_duration_sum_seconds: number;
+  duration_drift_seconds: number;
+  is_valid: boolean;
+  validation_errors: string[];
+}
+
+export interface ProjectExportPreview {
+  project_id: number;
+  project_name: string;
+  include_all_segments: boolean;
+  total_segment_count: number;
+  approved_segment_count: number;
+  candidate_segment_count: number;
+  valid_segment_count: number;
+  invalid_segment_count: number;
+  can_export: boolean;
+  segment_reports: SegmentExportValidation[];
+}
+
+export interface ProjectExportPayload {
+  export_format: ExportFormat;
+  include_all_segments: boolean;
+}

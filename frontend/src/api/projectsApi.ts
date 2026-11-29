@@ -5,6 +5,8 @@ import type {
   CreateProjectPayload,
   HealthStatus,
   ProjectDetail,
+  ProjectExportPayload,
+  ProjectExportPreview,
   ProjectSummary,
   RecordingAlignmentResult,
   SaveSegmentAnnotationsPayload,
@@ -19,7 +21,12 @@ import type {
   UploadVocalRecordingPayload,
   VocalRecordingDetail,
 } from "../types/domain";
-import { requestJson, requestNoContent } from "./client";
+import {
+  requestDownloadBlob,
+  requestJson,
+  requestNoContent,
+  type DownloadedBlobResult,
+} from "./client";
 
 export function fetchHealthStatus(): Promise<HealthStatus> {
   return requestJson<HealthStatus>("/api/health");
@@ -198,6 +205,35 @@ export function alignAllRecordingSegments(
 ): Promise<RecordingAlignmentResult> {
   return requestJson<RecordingAlignmentResult>(
     `/api/recordings/${vocalRecordingId}/align`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function fetchProjectExportPreview(
+  projectId: number,
+  includeAllSegments: boolean,
+): Promise<ProjectExportPreview> {
+  const queryString = new URLSearchParams({
+    include_all_segments: String(includeAllSegments),
+  }).toString();
+  return requestJson<ProjectExportPreview>(
+    `/api/projects/${projectId}/export/preview?${queryString}`,
+  );
+}
+
+export function downloadProjectExportZip(
+  projectId: number,
+  payload: ProjectExportPayload,
+): Promise<DownloadedBlobResult> {
+  return requestDownloadBlob(
+    `/api/projects/${projectId}/export`,
+    `project_${projectId}_${payload.export_format}_export.zip`,
     {
       method: "POST",
       headers: {

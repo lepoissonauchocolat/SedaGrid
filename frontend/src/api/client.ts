@@ -55,6 +55,43 @@ export async function requestNoContent(
   }
 }
 
+export interface DownloadedBlobResult {
+  blob: Blob;
+  filename: string;
+}
+
+function extractFilenameFromContentDisposition(
+  contentDispositionHeader: string | null,
+  fallbackFilename: string,
+): string {
+  if (contentDispositionHeader === null) {
+    return fallbackFilename;
+  }
+  const filenameMatch = /filename="([^"]+)"/i.exec(contentDispositionHeader);
+  if (filenameMatch !== null && filenameMatch[1] !== undefined) {
+    return filenameMatch[1];
+  }
+  return fallbackFilename;
+}
+
+export async function requestDownloadBlob(
+  endpointPath: string,
+  fallbackFilename: string,
+  requestInit?: RequestInit,
+): Promise<DownloadedBlobResult> {
+  const response = await fetch(endpointPath, requestInit);
+  if (!response.ok) {
+    const errorMessage = await parseErrorMessage(response);
+    throw new ApiRequestError(errorMessage, response.status);
+  }
+  const blob = await response.blob();
+  const filename = extractFilenameFromContentDisposition(
+    response.headers.get("Content-Disposition"),
+    fallbackFilename,
+  );
+  return { blob, filename };
+}
+
 export function buildRecordingAudioUrl(
   vocalRecordingId: number,
   variant: AudioVariant = "normalized",

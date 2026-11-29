@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.configuration import ApplicationSettings, get_application_settings
 from app.routers import (
     alignment_router,
+    export_router,
     health_router,
     projects_router,
     recordings_router,
@@ -35,14 +36,16 @@ def create_application(
         CORSMiddleware,
         allow_origins=resolved_settings.get_cors_origin_list(),
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "Accept"],
+        expose_headers=["Content-Disposition", "X-Exported-Segment-Count"],
     )
     fastapi_application.include_router(health_router)
     fastapi_application.include_router(projects_router)
     fastapi_application.include_router(recordings_router)
     fastapi_application.include_router(segments_router)
     fastapi_application.include_router(alignment_router)
+    fastapi_application.include_router(export_router)
     return fastapi_application
 
 

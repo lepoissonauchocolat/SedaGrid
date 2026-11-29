@@ -1,5 +1,14 @@
 import { useState, type FormEvent } from "react";
-import { AudioLines, Check, FolderOpen, Layers, Pencil, Trash2, X } from "lucide-react";
+import {
+  AudioLines,
+  Check,
+  Download,
+  FolderOpen,
+  Layers,
+  Pencil,
+  Trash2,
+  X,
+} from "lucide-react";
 
 import type {
   AudioSegmentSummary,
@@ -11,6 +20,7 @@ import type {
   UpdateVocalRecordingPayload,
   UploadVocalRecordingPayload,
 } from "../../types/domain";
+import { ProjectExportModal } from "../export/ProjectExportModal";
 import { formatIsoTimestamp } from "./formatters";
 import { RecordingUploadForm } from "./RecordingUploadForm";
 import { VocalRecordingCard } from "./VocalRecordingCard";
@@ -92,6 +102,7 @@ export function ProjectDetailView({
   onOpenSegmentEditor,
 }: ProjectDetailViewProps) {
   const [isEditingMetadata, setIsEditingMetadata] = useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isConfirmingProjectDelete, setIsConfirmingProjectDelete] = useState(false);
   const [editedName, setEditedName] = useState("");
   const [editedDescription, setEditedDescription] = useState("");
@@ -225,6 +236,14 @@ export function ProjectDetailView({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setIsExportModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Export Dataset
+                </button>
+                <button
+                  type="button"
                   onClick={handleOpenMetadataEditor}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-slate-100"
                 >
@@ -326,6 +345,13 @@ export function ProjectDetailView({
           )}
         </section>
       </div>
+
+      <ProjectExportModal
+        isOpen={isExportModalOpen}
+        projectId={activeProject.id}
+        projectName={activeProject.name}
+        onClose={() => setIsExportModalOpen(false)}
+      />
     </main>
   );
 }

@@ -9,6 +9,11 @@ from app.schemas.alignment_schemas import (
     SpectrogramMetadataResponse,
     WordAnnotationInput,
 )
+from app.schemas.export_schemas import (
+    ProjectExportPreviewResponse,
+    ProjectExportRequest,
+    SegmentExportValidationResponse,
+)
 from app.schemas.project_schemas import (
     AudioSegmentSummaryResponse,
     HealthStatusResponse,
@@ -44,12 +49,15 @@ __all__ = [
     "PhonemeAnnotationResponse",
     "ProjectCreateRequest",
     "ProjectDetailResponse",
+    "ProjectExportPreviewResponse",
+    "ProjectExportRequest",
     "ProjectSummaryResponse",
     "ProjectUpdateRequest",
     "RecordingAlignmentResponse",
     "SaveSegmentAnnotationsRequest",
     "SegmentAlignmentResponse",
     "SegmentAnnotationsResponse",
+    "SegmentExportValidationResponse",
     "SegmentG2PResponse",
     "SegmentRecordingRequest",
     "SegmentRecordingResponse",
