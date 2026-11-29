@@ -17,6 +17,7 @@ from app.schemas.project_schemas import (
     VocalRecordingSummaryResponse,
 )
 from app.services.audio_processing_service import AudioProcessingService
+from app.services.segmentation_service import SegmentationService
 
 projects_router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -204,12 +205,17 @@ def delete_project(
 ) -> Response:
     project = fetch_project_with_recordings_or_raise(database_session, project_id)
     audio_processing_service = AudioProcessingService(application_settings)
-    relative_paths_to_delete = [
-        vocal_recording.original_audio_relative_path
+    segmentation_service = SegmentationService(application_settings)
+    recording_cleanup_targets = [
+        (vocal_recording.id, vocal_recording.original_audio_relative_path)
         for vocal_recording in project.vocal_recordings
     ]
     database_session.delete(project)
     database_session.commit()
-    for original_audio_relative_path in relative_paths_to_delete:
+    for vocal_recording_id, original_audio_relative_path in recording_cleanup_targets:
         audio_processing_service.delete_recording_directory(original_audio_relative_path)
+        segmentation_service.delete_recording_segments_directory(
+            project_id=project_id,
+            vocal_recording_id=vocal_recording_id,
+        )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

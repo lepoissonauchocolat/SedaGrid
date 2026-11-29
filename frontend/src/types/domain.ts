@@ -110,3 +110,50 @@ export interface UploadVocalRecordingPayload {
 }
 
 export type AudioVariant = "normalized" | "original";
+
+export type AlignmentStatus = "pending" | "aligned" | "in_review" | "approved";
+
+export interface SegmentRecordingPayload {
+  min_segment_seconds: number;
+  max_segment_seconds: number;
+  run_g2p: boolean;
+}
+
+export interface SegmentRecordingResult {
+  vocal_recording_id: number;
+  processing_status: string;
+  segments: AudioSegmentSummary[];
+  g2p_backend_used: string | null;
+  out_of_vocabulary_words: string[];
+  manual_review_segment_count: number;
+}
+
+export interface UpdateAudioSegmentPayload {
+  lyric_text?: string;
+  g2p_phoneme_sequence?: string | null;
+  requires_manual_review?: boolean;
+  alignment_status?: AlignmentStatus;
+  recompute_g2p?: boolean;
+}
+
+export interface WordPronunciation {
+  word: string;
+  phonemes: string[];
+  from_cache: boolean;
+  is_out_of_vocabulary: boolean;
+}
+
+export interface G2PConversionResult {
+  normalized_words: string[];
+  word_pronunciations: WordPronunciation[];
+  phoneme_sequence: string;
+  out_of_vocabulary_words: string[];
+  backend_name: string;
+  cache_hit_count: number;
+  cache_miss_count: number;
+}
+
+export interface SegmentG2PResult {
+  segment: AudioSegmentSummary;
+  conversion: G2PConversionResult;
+}

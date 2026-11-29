@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from "react";
 import {
+  AlertTriangle,
   Check,
   ChevronDown,
   ChevronUp,
+  Layers,
   Pencil,
+  Scissors,
   Trash2,
   Volume2,
   X,
@@ -11,10 +14,14 @@ import {
 
 import { buildRecordingAudioUrl } from "../../api/client";
 import type {
+  AudioSegmentSummary,
   AudioVariant,
+  SegmentRecordingPayload,
+  UpdateAudioSegmentPayload,
   UpdateVocalRecordingPayload,
   VocalRecordingSummary,
 } from "../../types/domain";
+import { AudioSegmentList } from "./AudioSegmentList";
 import {
   formatChannelCount,
   formatDurationSeconds,
@@ -24,26 +31,58 @@ import {
 
 interface VocalRecordingCardProps {
   vocalRecording: VocalRecordingSummary;
+  segments: AudioSegmentSummary[];
+  outOfVocabularyWords: string[];
+  g2pBackendName: string | null;
   isSubmitting: boolean;
+  isSegmenting: boolean;
+  updatingSegmentIds: Record<number, boolean>;
   onUpdateRecording: (
     vocalRecordingId: number,
     payload: UpdateVocalRecordingPayload,
   ) => Promise<boolean>;
   onDeleteRecording: (vocalRecordingId: number) => Promise<void>;
+  onLoadSegments: (vocalRecordingId: number) => Promise<void>;
+  onRunSegmentation: (
+    vocalRecordingId: number,
+    payload: SegmentRecordingPayload,
+  ) => Promise<boolean>;
+  onUpdateSegment: (
+    vocalRecordingId: number,
+    audioSegmentId: number,
+    payload: UpdateAudioSegmentPayload,
+  ) => Promise<boolean>;
+  onRecomputeSegmentG2P: (
+    vocalRecordingId: number,
+    audioSegmentId: number,
+  ) => Promise<boolean>;
 }
 
 export function VocalRecordingCard({
   vocalRecording,
+  segments,
+  outOfVocabularyWords,
+  g2pBackendName,
   isSubmitting,
+  isSegmenting,
+  updatingSegmentIds,
   onUpdateRecording,
   onDeleteRecording,
+  onLoadSegments,
+  onRunSegmentation,
+  onUpdateSegment,
+  onRecomputeSegmentG2P,
 }: VocalRecordingCardProps) {
   const [selectedAudioVariant, setSelectedAudioVariant] = useState<AudioVariant>("normalized");
   const [isLyricsExpanded, setIsLyricsExpanded] = useState(false);
+  const [isSegmentsExpanded, setIsSegmentsExpanded] = useState(false);
   const [isEditingRecording, setIsEditingRecording] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [editedTitle, setEditedTitle] = useState(vocalRecording.title);
   const [editedLyricsText, setEditedLyricsText] = useState(vocalRecording.raw_lyrics_text);
+  const [minSegmentSeconds, setMinSegmentSeconds] = useState("10");
+  const [maxSegmentSeconds, setMaxSegmentSeconds] = useState("15");
+  const [runTurkishG2P, setRunTurkishG2P] = useState(true);
 
   async function handleSaveEdits(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -61,6 +100,27 @@ export function VocalRecordingCard({
     setEditedLyricsText(vocalRecording.raw_lyrics_text);
     setIsLyricsExpanded(true);
     setIsEditingRecording(true);
+  }
+
+  async function handleToggleSegmentsPanel(): Promise<void> {
+    const nextExpandedState = !isSegmentsExpanded;
+    setIsSegmentsExpanded(nextExpandedState);
+    if (nextExpandedState && vocalRecording.audio_segment_count > 0 && segments.length === 0) {
+      await onLoadSegments(vocalRecording.id);
+    }
+  }
+
+  async function handleTriggerSegmentation(): Promise<void> {
+    const parsedMinSeconds = Number(minSegmentSeconds);
+    const parsedMaxSeconds = Number(maxSegmentSeconds);
+    const segmentedSuccessfully = await onRunSegmentation(vocalRecording.id, {
+      min_segment_seconds: Number.isFinite(parsedMinSeconds) ? parsedMinSeconds : 10,
+      max_segment_seconds: Number.isFinite(parsedMaxSeconds) ? parsedMaxSeconds : 15,
+      run_g2p: runTurkishG2P,
+    });
+    if (segmentedSuccessfully) {
+      setIsSegmentsExpanded(true);
+    }
   }
 
   const audioStreamUrl = buildRecordingAudioUrl(vocalRecording.id, selectedAudioVariant);
@@ -196,6 +256,109 @@ export function VocalRecordingCard({
         <audio key={audioStreamUrl} controls preload="none" src={audioStreamUrl} className="w-full" />
       </div>
 
+      <div className="mt-4 rounded-lg border border-slate-800 bg-slate-950/60 p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+            <Scissors className="h-3.5 w-3.5 text-amber-400" />
+            <span className="font-semibold">Word-Safe Segmentation</span>
+            <label className="inline-flex items-center gap-1 text-slate-400">
+              Min
+              <input
+                type="number"
+                min={2}
+                max={60}
+                step={0.5}
+                value={minSegmentSeconds}
+                onChange={(event) => setMinSegmentSeconds(event.target.value)}
+                className="w-16 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+              />
+              s
+            </label>
+            <label className="inline-flex items-center gap-1 text-slate-400">
+              Max
+              <input
+                type="number"
+                min={2}
+                max={60}
+                step={0.5}
+                value={maxSegmentSeconds}
+                onChange={(event) => setMaxSegmentSeconds(event.target.value)}
+                className="w-16 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+              />
+              s
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-slate-300">
+              <input
+                type="checkbox"
+                checked={runTurkishG2P}
+                onChange={(event) => setRunTurkishG2P(event.target.checked)}
+                className="rounded border-slate-600 bg-slate-900 text-cyan-500"
+              />
+              Run Turkish G2P
+            </label>
+          </div>
+
+          <button
+            type="button"
+            disabled={isSegmenting}
+            onClick={() => void handleTriggerSegmentation()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Scissors className="h-3.5 w-3.5" />
+            {isSegmenting
+              ? "Segmenting..."
+              : vocalRecording.audio_segment_count > 0
+                ? "Re-segment Recording"
+                : "Segment Recording"}
+          </button>
+        </div>
+
+        {g2pBackendName !== null && (
+          <p className="mt-2 font-mono text-[11px] text-slate-400">
+            Last G2P backend: <span className="text-emerald-300">{g2pBackendName}</span>
+          </p>
+        )}
+
+        {outOfVocabularyWords.length > 0 && (
+          <div className="mt-2.5 flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <span>
+              Out-of-vocabulary words flagged by Turkish G2P:{" "}
+              <span className="font-mono">{outOfVocabularyWords.join(", ")}</span>
+            </span>
+          </div>
+        )}
+
+        {vocalRecording.audio_segment_count > 0 && (
+          <div className="mt-3 border-t border-slate-800 pt-2.5">
+            <button
+              type="button"
+              onClick={() => void handleToggleSegmentsPanel()}
+              className="flex w-full items-center justify-between text-left text-xs font-medium text-slate-300 transition hover:text-cyan-300"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Layers className="h-3.5 w-3.5 text-amber-400" />
+                Generated Segments ({vocalRecording.audio_segment_count})
+              </span>
+              {isSegmentsExpanded ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <ChevronDown className="h-4 w-4" />
+              )}
+            </button>
+            {isSegmentsExpanded && (
+              <AudioSegmentList
+                vocalRecordingId={vocalRecording.id}
+                segments={segments}
+                updatingSegmentIds={updatingSegmentIds}
+                onUpdateSegment={onUpdateSegment}
+                onRecomputeSegmentG2P={onRecomputeSegmentG2P}
+              />
+            )}
+          </div>
+        )}
+      </div>
+
       <div className="mt-4 border-t border-slate-800 pt-3">
         {isEditingRecording ? (
           <form onSubmit={handleSaveEdits} className="space-y-3">
@@ -246,7 +409,9 @@ export function VocalRecordingCard({
               onClick={() => setIsLyricsExpanded((previousState) => !previousState)}
               className="flex w-full items-center justify-between text-left text-xs font-medium text-slate-300 transition hover:text-cyan-300"
             >
-              <span>Stored Turkish Lyrics ({vocalRecording.raw_lyrics_text.split("\n").length} lines)</span>
+              <span>
+                Stored Turkish Lyrics ({vocalRecording.raw_lyrics_text.split("\n").length} lines)
+              </span>
               {isLyricsExpanded ? (
                 <ChevronUp className="h-4 w-4" />
               ) : (

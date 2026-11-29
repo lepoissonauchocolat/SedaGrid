@@ -12,6 +12,17 @@ export function App() {
   const projects = useProjectWorkspaceStore((state) => state.projects);
   const selectedProjectId = useProjectWorkspaceStore((state) => state.selectedProjectId);
   const selectedProjectDetail = useProjectWorkspaceStore((state) => state.selectedProjectDetail);
+  const segmentsByRecordingId = useProjectWorkspaceStore((state) => state.segmentsByRecordingId);
+  const outOfVocabularyWordsByRecordingId = useProjectWorkspaceStore(
+    (state) => state.outOfVocabularyWordsByRecordingId,
+  );
+  const g2pBackendByRecordingId = useProjectWorkspaceStore(
+    (state) => state.g2pBackendByRecordingId,
+  );
+  const segmentingRecordingIds = useProjectWorkspaceStore(
+    (state) => state.segmentingRecordingIds,
+  );
+  const updatingSegmentIds = useProjectWorkspaceStore((state) => state.updatingSegmentIds);
   const healthStatus = useProjectWorkspaceStore((state) => state.healthStatus);
   const isLoadingProjects = useProjectWorkspaceStore((state) => state.isLoadingProjects);
   const isLoadingProjectDetail = useProjectWorkspaceStore(
@@ -33,6 +44,16 @@ export function App() {
   );
   const removeRecordingFromSelectedProject = useProjectWorkspaceStore(
     (state) => state.removeRecordingFromSelectedProject,
+  );
+  const loadSegmentsForRecording = useProjectWorkspaceStore(
+    (state) => state.loadSegmentsForRecording,
+  );
+  const runSegmentationForRecording = useProjectWorkspaceStore(
+    (state) => state.runSegmentationForRecording,
+  );
+  const updateSegmentDetails = useProjectWorkspaceStore((state) => state.updateSegmentDetails);
+  const recomputeTurkishG2PForSegment = useProjectWorkspaceStore(
+    (state) => state.recomputeTurkishG2PForSegment,
   );
   const clearErrorMessage = useProjectWorkspaceStore((state) => state.clearErrorMessage);
 
@@ -102,6 +123,11 @@ export function App() {
 
         <ProjectDetailView
           projectDetail={selectedProjectDetail}
+          segmentsByRecordingId={segmentsByRecordingId}
+          outOfVocabularyWordsByRecordingId={outOfVocabularyWordsByRecordingId}
+          g2pBackendByRecordingId={g2pBackendByRecordingId}
+          segmentingRecordingIds={segmentingRecordingIds}
+          updatingSegmentIds={updatingSegmentIds}
           targetSampleRateHertz={targetSampleRateHertz}
           isLoadingProjectDetail={isLoadingProjectDetail}
           isSubmittingProject={isSubmittingProject}
@@ -112,6 +138,10 @@ export function App() {
           onUploadRecording={uploadRecordingToSelectedProject}
           onUpdateRecording={updateRecordingInSelectedProject}
           onDeleteRecording={removeRecordingFromSelectedProject}
+          onLoadSegments={loadSegmentsForRecording}
+          onRunSegmentation={runSegmentationForRecording}
+          onUpdateSegment={updateSegmentDetails}
+          onRecomputeSegmentG2P={recomputeTurkishG2PForSegment}
         />
       </div>
 

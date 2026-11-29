@@ -65,6 +65,8 @@ def isolated_application_settings(tmp_path: Path) -> ApplicationSettings:
         storage_root_path=str(storage_directory),
         models_root_path=str(models_directory),
         target_sample_rate_hertz=44100,
+        mfa_g2p_cache_path=str(storage_directory / "g2p_cache" / "turkish_lexicon_cache.json"),
+        mfa_g2p_use_mock=True,
     )
     settings.ensure_runtime_directories()
     return settings

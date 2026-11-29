@@ -33,6 +33,7 @@ from app.services.audio_processing_service import (
     AudioProcessingError,
     AudioProcessingService,
 )
+from app.services.segmentation_service import SegmentationService
 
 recordings_router = APIRouter(prefix="/api", tags=["recordings"])
 
@@ -279,11 +280,17 @@ def delete_vocal_recording(
     ],
 ) -> Response:
     vocal_recording = fetch_recording_or_raise(database_session, vocal_recording_id)
+    project_id = vocal_recording.project_id
     original_audio_relative_path = vocal_recording.original_audio_relative_path
     database_session.delete(vocal_recording)
     database_session.commit()
     audio_processing_service = AudioProcessingService(application_settings)
     audio_processing_service.delete_recording_directory(original_audio_relative_path)
+    segmentation_service = SegmentationService(application_settings)
+    segmentation_service.delete_recording_segments_directory(
+        project_id=project_id,
+        vocal_recording_id=vocal_recording_id,
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

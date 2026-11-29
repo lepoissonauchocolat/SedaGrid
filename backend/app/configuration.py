@@ -24,12 +24,16 @@ class ApplicationSettings(BaseSettings):
     max_lyrics_upload_bytes: int = Field(default=1048576, ge=256)
     min_segment_seconds: float = Field(default=10.0, gt=0.0)
     max_segment_seconds: float = Field(default=15.0, gt=0.0)
+    segmentation_alignment_backend: str = Field(default="energy_vad")
     cors_allowed_origins: str = Field(
         default="http://localhost:5173,http://127.0.0.1:5173"
     )
     mfa_conda_executable: str = Field(default="conda")
     mfa_conda_environment_name: str = Field(default="mfa")
     mfa_turkish_g2p_model_path: str = Field(default="./models/mfa/turkish_mfa.zip")
+    mfa_g2p_cache_path: str = Field(
+        default="./storage/g2p_cache/turkish_lexicon_cache.json"
+    )
     mfa_g2p_use_mock: bool = Field(default=False)
     sofa_python_executable: str = Field(default="python3")
     sofa_repo_path: str = Field(default="./models/sofa/SOFA")
@@ -56,6 +60,12 @@ class ApplicationSettings(BaseSettings):
 
     def get_models_root_directory(self) -> Path:
         return self.resolve_path(self.models_root_path)
+
+    def get_mfa_turkish_g2p_model_file(self) -> Path:
+        return self.resolve_path(self.mfa_turkish_g2p_model_path)
+
+    def get_mfa_g2p_cache_file(self) -> Path:
+        return self.resolve_path(self.mfa_g2p_cache_path)
 
     def get_resolved_database_url(self) -> str:
         sqlite_prefix = "sqlite:///"

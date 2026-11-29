@@ -2,7 +2,10 @@ import { useState, type FormEvent } from "react";
 import { AudioLines, Check, FolderOpen, Layers, Pencil, Trash2, X } from "lucide-react";
 
 import type {
+  AudioSegmentSummary,
   ProjectDetail,
+  SegmentRecordingPayload,
+  UpdateAudioSegmentPayload,
   UpdateProjectPayload,
   UpdateVocalRecordingPayload,
   UploadVocalRecordingPayload,
@@ -13,6 +16,11 @@ import { VocalRecordingCard } from "./VocalRecordingCard";
 
 interface ProjectDetailViewProps {
   projectDetail: ProjectDetail | null;
+  segmentsByRecordingId: Record<number, AudioSegmentSummary[]>;
+  outOfVocabularyWordsByRecordingId: Record<number, string[]>;
+  g2pBackendByRecordingId: Record<number, string | null>;
+  segmentingRecordingIds: Record<number, boolean>;
+  updatingSegmentIds: Record<number, boolean>;
   targetSampleRateHertz: number;
   isLoadingProjectDetail: boolean;
   isSubmittingProject: boolean;
@@ -26,10 +34,29 @@ interface ProjectDetailViewProps {
     payload: UpdateVocalRecordingPayload,
   ) => Promise<boolean>;
   onDeleteRecording: (vocalRecordingId: number) => Promise<void>;
+  onLoadSegments: (vocalRecordingId: number) => Promise<void>;
+  onRunSegmentation: (
+    vocalRecordingId: number,
+    payload: SegmentRecordingPayload,
+  ) => Promise<boolean>;
+  onUpdateSegment: (
+    vocalRecordingId: number,
+    audioSegmentId: number,
+    payload: UpdateAudioSegmentPayload,
+  ) => Promise<boolean>;
+  onRecomputeSegmentG2P: (
+    vocalRecordingId: number,
+    audioSegmentId: number,
+  ) => Promise<boolean>;
 }
 
 export function ProjectDetailView({
   projectDetail,
+  segmentsByRecordingId,
+  outOfVocabularyWordsByRecordingId,
+  g2pBackendByRecordingId,
+  segmentingRecordingIds,
+  updatingSegmentIds,
   targetSampleRateHertz,
   isLoadingProjectDetail,
   isSubmittingProject,
@@ -40,6 +67,10 @@ export function ProjectDetailView({
   onUploadRecording,
   onUpdateRecording,
   onDeleteRecording,
+  onLoadSegments,
+  onRunSegmentation,
+  onUpdateSegment,
+  onRecomputeSegmentG2P,
 }: ProjectDetailViewProps) {
   const [isEditingMetadata, setIsEditingMetadata] = useState(false);
   const [isConfirmingProjectDelete, setIsConfirmingProjectDelete] = useState(false);
@@ -249,9 +280,20 @@ export function ProjectDetailView({
                 <VocalRecordingCard
                   key={vocalRecording.id}
                   vocalRecording={vocalRecording}
+                  segments={segmentsByRecordingId[vocalRecording.id] ?? []}
+                  outOfVocabularyWords={
+                    outOfVocabularyWordsByRecordingId[vocalRecording.id] ?? []
+                  }
+                  g2pBackendName={g2pBackendByRecordingId[vocalRecording.id] ?? null}
                   isSubmitting={isSubmittingProject}
+                  isSegmenting={Boolean(segmentingRecordingIds[vocalRecording.id])}
+                  updatingSegmentIds={updatingSegmentIds}
                   onUpdateRecording={onUpdateRecording}
                   onDeleteRecording={onDeleteRecording}
+                  onLoadSegments={onLoadSegments}
+                  onRunSegmentation={onRunSegmentation}
+                  onUpdateSegment={onUpdateSegment}
+                  onRecomputeSegmentG2P={onRecomputeSegmentG2P}
                 />
               ))}
             </div>

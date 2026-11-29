@@ -11,17 +11,33 @@ from app.schemas.project_schemas import (
     VocalRecordingUpdateRequest,
     WordAnnotationResponse,
 )
+from app.schemas.segment_schemas import (
+    AudioSegmentUpdateRequest,
+    G2PConvertRequest,
+    G2PConvertResponse,
+    SegmentG2PResponse,
+    SegmentRecordingRequest,
+    SegmentRecordingResponse,
+    WordPronunciationResponse,
+)
 
 __all__ = [
     "AudioSegmentSummaryResponse",
+    "AudioSegmentUpdateRequest",
+    "G2PConvertRequest",
+    "G2PConvertResponse",
     "HealthStatusResponse",
     "PhonemeAnnotationResponse",
     "ProjectCreateRequest",
     "ProjectDetailResponse",
     "ProjectSummaryResponse",
     "ProjectUpdateRequest",
+    "SegmentG2PResponse",
+    "SegmentRecordingRequest",
+    "SegmentRecordingResponse",
     "VocalRecordingDetailResponse",
     "VocalRecordingSummaryResponse",
     "VocalRecordingUpdateRequest",
     "WordAnnotationResponse",
+    "WordPronunciationResponse",
 ]

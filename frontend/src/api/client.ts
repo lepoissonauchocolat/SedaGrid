@@ -61,3 +61,7 @@ export function buildRecordingAudioUrl(
 ): string {
   return `/api/recordings/${vocalRecordingId}/audio?variant=${variant}`;
 }
+
+export function buildAudioSegmentStreamUrl(audioSegmentId: number): string {
+  return `/api/segments/${audioSegmentId}/audio`;
+}

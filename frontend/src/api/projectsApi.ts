@@ -1,8 +1,13 @@
 import type {
+  AudioSegmentSummary,
   CreateProjectPayload,
   HealthStatus,
   ProjectDetail,
   ProjectSummary,
+  SegmentG2PResult,
+  SegmentRecordingPayload,
+  SegmentRecordingResult,
+  UpdateAudioSegmentPayload,
   UpdateProjectPayload,
   UpdateVocalRecordingPayload,
   UploadVocalRecordingPayload,
@@ -89,5 +94,50 @@ export function updateVocalRecording(
 export function deleteVocalRecording(vocalRecordingId: number): Promise<void> {
   return requestNoContent(`/api/recordings/${vocalRecordingId}`, {
     method: "DELETE",
+  });
+}
+
+export function segmentVocalRecording(
+  vocalRecordingId: number,
+  payload: SegmentRecordingPayload,
+): Promise<SegmentRecordingResult> {
+  return requestJson<SegmentRecordingResult>(
+    `/api/recordings/${vocalRecordingId}/segment`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function fetchRecordingSegments(
+  vocalRecordingId: number,
+): Promise<AudioSegmentSummary[]> {
+  return requestJson<AudioSegmentSummary[]>(
+    `/api/recordings/${vocalRecordingId}/segments`,
+  );
+}
+
+export function updateAudioSegment(
+  audioSegmentId: number,
+  payload: UpdateAudioSegmentPayload,
+): Promise<AudioSegmentSummary> {
+  return requestJson<AudioSegmentSummary>(`/api/segments/${audioSegmentId}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function recomputeSegmentG2P(
+  audioSegmentId: number,
+): Promise<SegmentG2PResult> {
+  return requestJson<SegmentG2PResult>(`/api/segments/${audioSegmentId}/g2p`, {
+    method: "POST",
   });
 }

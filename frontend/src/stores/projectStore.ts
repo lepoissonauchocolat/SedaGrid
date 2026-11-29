@@ -7,15 +7,22 @@ import {
   fetchHealthStatus,
   fetchProjectDetail,
   fetchProjects,
+  fetchRecordingSegments,
+  recomputeSegmentG2P,
+  segmentVocalRecording,
+  updateAudioSegment,
   updateProject,
   updateVocalRecording,
   uploadVocalRecording,
 } from "../api/projectsApi";
 import type {
+  AudioSegmentSummary,
   CreateProjectPayload,
   HealthStatus,
   ProjectDetail,
   ProjectSummary,
+  SegmentRecordingPayload,
+  UpdateAudioSegmentPayload,
   UpdateProjectPayload,
   UpdateVocalRecordingPayload,
   UploadVocalRecordingPayload,
@@ -25,6 +32,11 @@ interface ProjectWorkspaceState {
   projects: ProjectSummary[];
   selectedProjectId: number | null;
   selectedProjectDetail: ProjectDetail | null;
+  segmentsByRecordingId: Record<number, AudioSegmentSummary[]>;
+  outOfVocabularyWordsByRecordingId: Record<number, string[]>;
+  g2pBackendByRecordingId: Record<number, string | null>;
+  segmentingRecordingIds: Record<number, boolean>;
+  updatingSegmentIds: Record<number, boolean>;
   healthStatus: HealthStatus | null;
   isLoadingProjects: boolean;
   isLoadingProjectDetail: boolean;
@@ -44,6 +56,20 @@ interface ProjectWorkspaceState {
     payload: UpdateVocalRecordingPayload,
   ) => Promise<boolean>;
   removeRecordingFromSelectedProject: (vocalRecordingId: number) => Promise<void>;
+  loadSegmentsForRecording: (vocalRecordingId: number) => Promise<void>;
+  runSegmentationForRecording: (
+    vocalRecordingId: number,
+    payload: SegmentRecordingPayload,
+  ) => Promise<boolean>;
+  updateSegmentDetails: (
+    vocalRecordingId: number,
+    audioSegmentId: number,
+    payload: UpdateAudioSegmentPayload,
+  ) => Promise<boolean>;
+  recomputeTurkishG2PForSegment: (
+    vocalRecordingId: number,
+    audioSegmentId: number,
+  ) => Promise<boolean>;
   clearErrorMessage: () => void;
 }
 
@@ -58,6 +84,11 @@ export const useProjectWorkspaceStore = create<ProjectWorkspaceState>((set, get)
   projects: [],
   selectedProjectId: null,
   selectedProjectDetail: null,
+  segmentsByRecordingId: {},
+  outOfVocabularyWordsByRecordingId: {},
+  g2pBackendByRecordingId: {},
+  segmentingRecordingIds: {},
+  updatingSegmentIds: {},
   healthStatus: null,
   isLoadingProjects: false,
   isLoadingProjectDetail: false,
@@ -251,16 +282,177 @@ export const useProjectWorkspaceStore = create<ProjectWorkspaceState>((set, get)
         fetchProjects(),
         fetchProjectDetail(activeProjectId),
       ]);
-      set({
-        projects: updatedProjects,
-        selectedProjectDetail: updatedDetail,
-        isSubmittingProject: false,
+      set((previousState) => {
+        const remainingSegments = { ...previousState.segmentsByRecordingId };
+        delete remainingSegments[vocalRecordingId];
+        return {
+          projects: updatedProjects,
+          selectedProjectDetail: updatedDetail,
+          segmentsByRecordingId: remainingSegments,
+          isSubmittingProject: false,
+        };
       });
     } catch (error: unknown) {
       set({
         isSubmittingProject: false,
         errorMessage: extractReadableErrorMessage(error),
       });
+    }
+  },
+
+  loadSegmentsForRecording: async (vocalRecordingId: number) => {
+    try {
+      const segments = await fetchRecordingSegments(vocalRecordingId);
+      set((previousState) => ({
+        segmentsByRecordingId: {
+          ...previousState.segmentsByRecordingId,
+          [vocalRecordingId]: segments,
+        },
+      }));
+    } catch (error: unknown) {
+      set({ errorMessage: extractReadableErrorMessage(error) });
+    }
+  },
+
+  runSegmentationForRecording: async (
+    vocalRecordingId: number,
+    payload: SegmentRecordingPayload,
+  ) => {
+    const activeProjectId = get().selectedProjectId;
+    set((previousState) => ({
+      segmentingRecordingIds: {
+        ...previousState.segmentingRecordingIds,
+        [vocalRecordingId]: true,
+      },
+      errorMessage: null,
+    }));
+    try {
+      const segmentationResult = await segmentVocalRecording(vocalRecordingId, payload);
+      const [updatedProjects, updatedDetail] = await Promise.all([
+        fetchProjects(),
+        activeProjectId !== null ? fetchProjectDetail(activeProjectId) : Promise.resolve(null),
+      ]);
+      set((previousState) => ({
+        projects: updatedProjects,
+        selectedProjectDetail: updatedDetail ?? previousState.selectedProjectDetail,
+        segmentsByRecordingId: {
+          ...previousState.segmentsByRecordingId,
+          [vocalRecordingId]: segmentationResult.segments,
+        },
+        outOfVocabularyWordsByRecordingId: {
+          ...previousState.outOfVocabularyWordsByRecordingId,
+          [vocalRecordingId]: segmentationResult.out_of_vocabulary_words,
+        },
+        g2pBackendByRecordingId: {
+          ...previousState.g2pBackendByRecordingId,
+          [vocalRecordingId]: segmentationResult.g2p_backend_used,
+        },
+        segmentingRecordingIds: {
+          ...previousState.segmentingRecordingIds,
+          [vocalRecordingId]: false,
+        },
+      }));
+      return true;
+    } catch (error: unknown) {
+      set((previousState) => ({
+        segmentingRecordingIds: {
+          ...previousState.segmentingRecordingIds,
+          [vocalRecordingId]: false,
+        },
+        errorMessage: extractReadableErrorMessage(error),
+      }));
+      return false;
+    }
+  },
+
+  updateSegmentDetails: async (
+    vocalRecordingId: number,
+    audioSegmentId: number,
+    payload: UpdateAudioSegmentPayload,
+  ) => {
+    set((previousState) => ({
+      updatingSegmentIds: {
+        ...previousState.updatingSegmentIds,
+        [audioSegmentId]: true,
+      },
+      errorMessage: null,
+    }));
+    try {
+      const updatedSegment = await updateAudioSegment(audioSegmentId, payload);
+      set((previousState) => {
+        const existingSegments = previousState.segmentsByRecordingId[vocalRecordingId] ?? [];
+        return {
+          segmentsByRecordingId: {
+            ...previousState.segmentsByRecordingId,
+            [vocalRecordingId]: existingSegments.map((segment) =>
+              segment.id === audioSegmentId ? updatedSegment : segment,
+            ),
+          },
+          updatingSegmentIds: {
+            ...previousState.updatingSegmentIds,
+            [audioSegmentId]: false,
+          },
+        };
+      });
+      return true;
+    } catch (error: unknown) {
+      set((previousState) => ({
+        updatingSegmentIds: {
+          ...previousState.updatingSegmentIds,
+          [audioSegmentId]: false,
+        },
+        errorMessage: extractReadableErrorMessage(error),
+      }));
+      return false;
+    }
+  },
+
+  recomputeTurkishG2PForSegment: async (
+    vocalRecordingId: number,
+    audioSegmentId: number,
+  ) => {
+    set((previousState) => ({
+      updatingSegmentIds: {
+        ...previousState.updatingSegmentIds,
+        [audioSegmentId]: true,
+      },
+      errorMessage: null,
+    }));
+    try {
+      const g2pResult = await recomputeSegmentG2P(audioSegmentId);
+      set((previousState) => {
+        const existingSegments = previousState.segmentsByRecordingId[vocalRecordingId] ?? [];
+        return {
+          segmentsByRecordingId: {
+            ...previousState.segmentsByRecordingId,
+            [vocalRecordingId]: existingSegments.map((segment) =>
+              segment.id === audioSegmentId ? g2pResult.segment : segment,
+            ),
+          },
+          outOfVocabularyWordsByRecordingId: {
+            ...previousState.outOfVocabularyWordsByRecordingId,
+            [vocalRecordingId]: g2pResult.conversion.out_of_vocabulary_words,
+          },
+          g2pBackendByRecordingId: {
+            ...previousState.g2pBackendByRecordingId,
+            [vocalRecordingId]: g2pResult.conversion.backend_name,
+          },
+          updatingSegmentIds: {
+            ...previousState.updatingSegmentIds,
+            [audioSegmentId]: false,
+          },
+        };
+      });
+      return true;
+    } catch (error: unknown) {
+      set((previousState) => ({
+        updatingSegmentIds: {
+          ...previousState.updatingSegmentIds,
+          [audioSegmentId]: false,
+        },
+        errorMessage: extractReadableErrorMessage(error),
+      }));
+      return false;
     }
   },
 
